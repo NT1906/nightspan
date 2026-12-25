@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vite/
+/shots/
+*.log
+.env
+.env.*
+.DS_Store

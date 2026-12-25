@@ -1,0 +1,35 @@
+// Screenshot + performance harness. Runs one browser at a time machine-wide (lock) so parallel users never skew timings.
+//   node tools/shot.mjs shot <name,name|all> [--out dir] [--q high] [--w 1600 --h 900] [--off feat,feat]
+//   node tools/shot.mjs perf <name,...> [--ab feat,feat,...]    median GPU-synced frame ms; --ab also measures with each feature off
+//   node tools/shot.mjs ab <name> --ab feat,feat+feat           screenshots with those features off, in one session
+//   node tools/shot.mjs duo                                  two live clients: remote car, cockpit, time-of-day hitches
+//   node tools/shot.mjs play [--secs 8]                         drives the real game (server + 2 clients) and screenshots it
+import puppeteer from 'puppeteer-core'; import { mkdirSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'; import path from 'node:path'; import { tmpdir } from 'node:os'; import { startServer } from '../server/index.js';
+const [mode = 'shot', arg = 'all', ...rest] = process.argv.slice(2).filter((a, i, l) => !a.startsWith('--') && !l[i - 1]?.startsWith('--')), opt = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
+const root = path.resolve(import.meta.dirname, '..'), out = path.resolve(opt('out', 'shots')), W = +opt('w', 1600), H = +opt('h', 900), LOCK = path.join(tmpdir(), 'freerace-gpu.lock'), sleep = (n) => new Promise((r) => setTimeout(r, n));
+const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+for (let waited = 0; ; waited += 1) { try { mkdirSync(LOCK); writeFileSync(`${LOCK}/pid`, String(process.pid)); break; } catch { let pid = 0; try { pid = +readFileSync(`${LOCK}/pid`, 'utf8'); } catch {} let age = 0; try { age = Date.now() - statSync(LOCK).mtimeMs; } catch {} if ((pid && !alive(pid)) || (!pid && age > 5000)) { rmSync(LOCK, { recursive: true, force: true }); continue; } if (waited % 30 === 0) console.error(`waiting for GPU lock (held by ${pid})`); await sleep(1000); } }
+let srv, br; const done = async (code) => { await Promise.race([br?.close().catch(() => {}), sleep(4000)]); br?.process()?.kill('SIGKILL'); rmSync(LOCK, { recursive: true, force: true }); process.exit(code); }; process.on('SIGINT', () => done(1)); process.on('SIGTERM', () => done(1)); setTimeout(() => { console.error('harness timeout'); done(2); }, 540000).unref();
+try {
+  srv = await startServer({ port: 0, dev: true, root }); mkdirSync(out, { recursive: true });
+  br = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 300000, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-frame-rate-limit'] });
+  const seen = new Set(), open = async (q) => { const p = await (mode === 'duo' ? await br.createBrowserContext() : br).newPage(); await p.setViewport({ width: W, height: H, deviceScaleFactor: 1 }); p.on('console', (m) => { const t = m.text(); if (['error', 'warn'].includes(m.type()) && !seen.has(t)) { seen.add(t); console.log(`[browser ${m.type()}] ${t.slice(0, 1800)}`); } }); p.on('pageerror', (e) => console.log('[pageerror]', String(e.stack || e).slice(0, 800))); await p.goto(`http://localhost:${srv.port}/?q=${opt('q', 'high')}&${q}`); await p.waitForFunction('window.__fr?.ready', { timeout: 180000 }); return p; };
+  if (mode === 'play') {
+    const a = await open('room=harness&name=Alpha'); await a.keyboard.down('KeyW'); const s = +opt('secs', 8); await sleep(s * 500); await a.screenshot({ path: `${out}/play_1.png` }); await a.keyboard.up('KeyW'); await a.keyboard.press('KeyR'); await sleep(5500); await a.keyboard.down('KeyW'); await sleep(s * 500); await a.screenshot({ path: `${out}/play_2.png` }); console.log(await a.evaluate(() => document.querySelector('#ui').innerText.replace(/\n+/g, ' | ')));
+  } else if (mode === 'duo') { // two live clients in one room: remote car, brake lights, cockpit, time-of-day hitches
+    const b = await open('room=duo&name=Beta&q=low'), a = await open('room=duo&name=Alpha'), snap = (n) => a.screenshot({ path: `${out}/duo_${n}.png` }), ui = (p) => p.evaluate(() => document.querySelector('.info').innerText.split('\n')[0]);
+    const at = (p) => p.evaluate(() => { const v = ctx.vehicles[0]; return `x ${v.x.toFixed(1)} z ${v.z.toFixed(1)} h ${v.h.toFixed(2)} v ${v.v.toFixed(1)}`; }), log = [await at(b)]; await b.keyboard.down('KeyW'); for (let i = 0; i < 5; i++) { await sleep(300); log.push(await at(b)); } await b.keyboard.up('KeyW'); console.log('B drives:', log.join(' | '), '| A at', await at(a)); await b.keyboard.down('KeyS'); await sleep(450); await snap('remote'); await b.keyboard.up('KeyS'); console.log('A:', await ui(a), '| B:', await ui(b), '| A sees remote:', await a.evaluate(() => ctx.vehicles.filter((v) => v.vx !== undefined && !v.hero).map((v) => [+v.x.toFixed(1), +v.z.toFixed(1), +v.v.toFixed(1)])));
+    await b.close(); await sleep(500);
+    await a.evaluate(() => { window.__g = []; let l = performance.now(); const f = (t) => { __g.push(t - l); l = t; requestAnimationFrame(f); }; requestAnimationFrame(f); }); const gaps = () => a.evaluate(() => { const g = __g.splice(0).slice(1).sort((x, y) => x - y); return g.length < 2 ? { frames: g.length } : { frames: g.length, median: +g[g.length >> 1].toFixed(1), p95: +g[Math.floor(g.length * 0.95)].toFixed(1), worst: +g.at(-1).toFixed(1) }; });
+    for (const n of ['night', 'day', 'sunset', 'overcast', 'dusk']) { await gaps(); await a.keyboard.press('KeyT'); await sleep(1300); console.log(n, JSON.stringify(await gaps())); }
+    await a.keyboard.press('KeyC'); await a.keyboard.press('KeyC'); await a.keyboard.down('KeyW'); await sleep(2500); await snap('cockpit'); await a.keyboard.press('KeyC'); await gaps(); await sleep(6000); console.log('driving', JSON.stringify(await gaps())); await snap('bridge'); await a.keyboard.up('KeyW'); await a.keyboard.down('KeyS'); await sleep(500); await snap('braking');
+  } else {
+    const p = await open(`bench=1&off=${opt('off', '')}`), names = arg === 'all' ? await p.evaluate(() => __fr.shots) : arg.split(',');
+    for (const n of names) {
+      if (mode === 'shot') { const i = await p.evaluate((n) => __fr.shot(n), n); await p.screenshot({ path: `${out}/${n}.png` }); console.log(n, JSON.stringify(i)); }
+      else if (mode === 'ab') for (const f of opt('ab', '').split(',').filter(Boolean)) { await p.evaluate((n, f) => { ctx.off.clear(); f.split('+').forEach((x) => ctx.off.add(x)); return __fr.shot(n); }, n, f); await p.screenshot({ path: `${out}/${n}-no-${f}.png` }); }
+      else { const b = await p.evaluate((n) => __fr.perf(n), n); console.log(n, 'all on', JSON.stringify(b)); for (const f of opt('ab', '').split(',').filter(Boolean)) { const r = await p.evaluate((n, f) => __fr.perf(n, 40, [f]), n, f); console.log(`  -${f}: ${r.ms} ms  (cost ${(b.ms - r.ms).toFixed(2)} ms)`); } }
+    }
+  }
+  await done(0);
+} catch (e) { console.error(e); await done(1); }

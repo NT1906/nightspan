@@ -1,0 +1,7 @@
+html,body{margin:0;height:100%;background:#05070a;overflow:hidden;font-family:ui-sans-serif,system-ui,"Helvetica Neue",Arial,sans-serif;color:#eef2f6}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000a}
+.bench #ui{display:none}#ui>div{position:absolute}
+.speed{right:32px;bottom:26px;text-align:right}.speed b{font-size:64px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-2px}.speed span{opacity:.7;margin-left:6px}
+.race{left:50%;top:26px;transform:translateX(-50%);text-align:center;font-size:18px;font-variant-numeric:tabular-nums}.race big{display:block;font-size:72px;font-weight:700}
+.info{left:28px;top:24px;font-size:13px;line-height:1.6;opacity:.85}.map{left:28px;bottom:26px}.map canvas{width:180px;height:180px;border-radius:12px;background:#0a0f15aa}
+.load{inset:0;display:grid;place-items:center;background:#05070a;font-size:15px;letter-spacing:.3px;transition:opacity .6s}.load.off{opacity:0}

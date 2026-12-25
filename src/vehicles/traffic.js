@@ -1,0 +1,28 @@
+// Renders ctx.traffic ({id,type,color,x,y,z,h,v,brake,pitch}) with instancing: one draw per type and detail level. Contact shadows come from render/headlights.js and lamp glare from render/weather/halos.js.
+import * as THREE from 'three'; import { buildCarSet, instancedVehicle } from './traffic/index.js'; import { CAR_TYPES } from '../../shared/traffic.js';
+// Street colours: mostly white, black, grey and silver with a few muted blues and reds. Index = car.color. [hex, metallic]
+const PAINTS = [[0xdfe1e0, 0], [0x08090a, 0.25], [0x9a9ea1, 0.75], [0x3b3f43, 0.7], [0xd3d3cd, 0.15], [0x101215, 0.5], [0x6a6f74, 0.75], [0x16263f, 0.5], [0x4d0d11, 0.45], [0xb4b7b8, 0.8]], VAN = [[0xdadbd8, 0], [0xd2d4d3, 0], [0x8d9193, 0.6], [0x1b2532, 0.2]], CAB = [[0xc9ccca, 0], [0x7c1512, 0], [0x173a63, 0], [0xd8d8d2, 0]];
+export const TRAFFIC_COLORS = PAINTS.map((p) => p[0]); export { buildCarSet, instancedVehicle };
+const NEAR = 38, MAX = 160, hash = (i) => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+export default function create(ctx) {
+  const set = buildCarSet(), group = new THREE.Group(), col = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), sph = new THREE.Sphere(), fr = new THREE.Frustum(), PV = new THREE.Matrix4(), state = new Map(), paint = new Map(), used = new Map();
+  // The simulation deals colours at random; the k-th car of the same type and colour moves on through the palette, so look-alikes do not follow each other.
+  const shift = (c, id, n) => { if (!paint.has(id)) { const k = c.type * 16 + c.color, u = used.get(k) || 0; used.set(k, u + 1); paint.set(id, u); } return paint.get(id) % n; };
+  const colour = (c, id) => { const n = CAR_TYPES[c.type].name, r = hash(id + 3), p = n === 'taxi' ? [0xd18a00, 0] : n === 'van' ? VAN[(c.color + shift(c, id, 4)) % 4] : n === 'bus' ? [0xc9cbc6, 0] : n === 'truck' ? CAB[(c.color + shift(c, id, 4)) % 4] : PAINTS[(c.color + shift(c, id, 10) * 3) % 10], v = 0.82 + 0.36 * r, w = 0.05 * (hash(id + 57) * 2 - 1); col.set(p[0]).multiplyScalar(v); return [Math.min(0.86, col.r * (1 + w)), Math.min(0.86, col.g), Math.min(0.86, col.b * (1 - w)), p[1] * (0.7 + 0.3 * hash(id + 23))]; };
+  // Far mesh holds [far on screen..., near + just off screen...]: the main view draws only the first part, the road mirror and the shadow map draw all of it from the light model. Cars nobody can see are not uploaded.
+  const sets = set.map((it) => { const near = instancedVehicle(it, { hi: true, max: MAX }), far = instancedVehicle(it, { hi: false, max: MAX }), s = { it, near, far, nNear: 0, nFar: 0, nAll: 0, buf: [] }; near.mesh.castShadow = false; far.mesh.castShadow = true; far.mesh.userData.mirror = 'road';
+    far.mesh.onBeforeRender = (r, sc, cam) => { far.mesh.count = cam === ctx.camera ? s.nFar : s.nAll; }; far.mesh.onBeforeShadow = () => { far.mesh.count = s.nAll; }; ctx.noReflect.push(near.mesh); group.add(near.mesh, far.mesh); return s; });
+  ctx.scene.add(group);
+  const step = (c, id, dt) => { let s = state.get(id); const key = c.type * 16 + c.color; const w = CAR_TYPES[c.type], R = w.name === 'bus' ? 0.48 : w.name === 'truck' ? 0.45 : 0.33; if (!s || ctx.cut || s.key !== key) { if (s && s.key !== key) paint.delete(id); s = { key, spin: hash(id) * 6.28, h: c.h, steer: 0, dive: 0.35, seed: hash(id + 91), rgb: colour(c, id) }; state.set(id, s); return s; }
+    s.spin = (s.spin + (c.v / R) * dt) % 6.28318; let dh = c.h - s.h; dh -= Math.round(dh / 6.28318) * 6.28318; s.h = c.h; const want = c.v > 0.5 && dt > 0 ? Math.max(-0.55, Math.min(0.55, Math.atan(((dh / dt) * w.len * 0.58) / c.v))) : s.steer, k = 1 - Math.exp(-dt * 7); s.steer += (want - s.steer) * k; s.dive += ((c.brake && c.v > 1 ? 0.95 : 0.35) - s.dive) * (1 - Math.exp(-dt * 5)); return s; };
+  return { update(dt) {
+    group.visible = ctx.on('traffic'); if (!group.visible) return; const cam = ctx.camera; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const near = NEAR / Math.max(0.35, Math.tan((cam.fov * Math.PI) / 360) / 0.45), reach = near * 21;
+    for (const s of sets) { s.nNear = s.nFar = 0; s.buf.length = 0; } let n = 0; const ids = new Set();
+    for (const c of ctx.traffic) { if (n >= MAX) break; const id = c.id ?? n; ids.add(id); // online snapshots carry no id, but their order is fixed
+      const s = sets[c.type], st = step(c, id, dt), T = s.it.type; E.set(c.pitch || 0, -c.h, 0); Q.setFromEuler(E); P.set(c.x, c.y, c.z); M.compose(P, Q, ONE); const e = M.elements, D = Math.hypot(c.x - cam.position.x, c.y - cam.position.y, c.z - cam.position.z); sph.center.set(c.x, c.y + 1, c.z); sph.radius = T.len * 0.62; const vis = fr.intersectsSphere(sph); sph.radius += 4 + D * 0.08; if (D > 60 && (D > reach || !fr.intersectsSphere(sph))) { n++; continue; } const a = [st.spin, st.steer, (c.brake ? 1 : 0) + st.dive, st.seed];
+      if (vis && D < near * (T.len > 6 ? 1.5 : 1)) { s.near.put(s.nNear++, M, a, st.rgb); s.buf.push([M.clone(), a, st.rgb]); } else if (vis) s.far.put(s.nFar++, M, a, st.rgb); else s.buf.push([M.clone(), a, st.rgb]);
+      n++; }
+    for (const s of sets) { s.nAll = s.nFar; for (const b of s.buf) s.far.put(s.nAll++, ...b); s.near.mesh.count = s.nNear; s.near.mesh.visible = s.nNear > 0; s.far.mesh.count = s.nAll; s.far.mesh.visible = s.nAll > 0; if (s.nNear) s.near.flush(s.nNear); if (s.nAll) s.far.flush(s.nAll); }
+    if (state.size > ids.size + 60) for (const k of state.keys()) if (!ids.has(k)) state.delete(k);
+  } };
+}
