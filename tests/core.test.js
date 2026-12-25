@@ -28,3 +28,11 @@ test('multiplayer: two clients see each other, traffic and a shared race', async
   await new Promise((r) => setTimeout(r, 400)); assert.equal(b.snap.p.length, 2); assert.equal(b.snap.p.find((p) => p[0] === a.hello.id)[1], 5); assert.ok(b.snap.c.length > 90); assert.equal(b.snap.r.phase, 'count'); assert.equal(Object.keys(b.snap.r.racers).length, 2);
   a.ws.close(); await new Promise((r) => setTimeout(r, 150)); assert.equal(b.roster.p.length, 1); b.ws.close(); game.close(); srv.closeAllConnections(); srv.close();
 });
+test('server: rejects floods, bad paths and too many rooms', async () => {
+  const { startServer } = await import('../server/index.js'); const s = await startServer({ port: 0 }), b = `http://localhost:${s.port}`;
+  assert.equal((await fetch(`${b}/healthz`)).status, 200); assert.equal((await fetch(`${b}/%2e%2e%2fpackage.json`)).status, 403); assert.equal((await fetch(`${b}/%zz`)).status, 400); assert.equal((await fetch(b, { method: 'POST' })).status, 405);
+  const mk = (room) => new Promise((res) => { const ws = new WebSocket(`ws://localhost:${s.port}/ws?room=${room}`); ws.on('error', () => {}); ws.on('message', (d) => { const m = JSON.parse(d); if (m.k === 'hello' || m.k === 'full') res({ ws, k: m.k }); }); });
+  const all = []; for (let i = 0; i < 21; i++) all.push(await mk(`r${i}`)); assert.equal(all[19].k, 'hello'); assert.equal(all[20].k, 'full');
+  const gone = new Promise((r) => all[0].ws.on('close', r)); for (let i = 0; i < 400; i++) all[0].ws.send('{"k":"s"}'); await gone; assert.equal((await mk('r0')).k, 'hello');
+  for (const a of all) a.ws.terminate(); await s.close();
+});

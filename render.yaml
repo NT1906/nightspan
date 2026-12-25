@@ -1,0 +1,12 @@
+# Render blueprint: https://dashboard.render.com/blueprints -> New Blueprint Instance -> pick this repo
+services:
+  - type: web
+    name: nightspan
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
