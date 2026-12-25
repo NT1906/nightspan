@@ -91,4 +91,4 @@ window.__fr = { shots: Object.keys(SHOTS),
   if (BENCH) { window.__fr.ready = true; return; }
   if (Q.get('room') !== 'offline') { net = connect(Q.get('room') || 'public', Q.get('name') || `Driver ${1 + Math.floor(Math.random() * 99)}`); for (let i = 0; i < 20 && !net.ok && !net.closed; i++) await sleep(100); if (net.ok) car = createCarState(net.spawn); }
   chase(0, true); ctx.focus.set(car.x, car.y, car.z); frameSystems(0.016); hud.ready(); window.__fr.ready = true; requestAnimationFrame(loop);
-} catch (e) { console.error(e); hud.fail(`FreeRace could not start: ${e.message}`); } })();
+} catch (e) { console.error(e); hud.fail(`Nightspan could not start: ${e.message}`); } })();

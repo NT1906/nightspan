@@ -1,4 +1,4 @@
-# FreeRace
+# Nightspan
 
 A multiplayer driving game for the browser, built with Three.js (WebGL2) and Node. Cruise or race a graphite sports car across a 1.8 km suspension bridge into a dense downtown, at any time of day and in any weather.
 

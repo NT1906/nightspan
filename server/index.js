@@ -47,4 +47,4 @@ export async function startServer({ port = 8080, dev = false, root = ROOT } = {}
   const game = attachGame(server); await new Promise((r, j) => { server.once('error', j); server.listen(port, r); });
   return { server, port: server.address().port, close: async () => { game.close(); server.closeAllConnections(); server.close(); await vite?.close(); } };
 }
-if (process.argv[1] === import.meta.filename) { const { port } = await startServer({ port: +(process.env.PORT || 8080), dev: process.argv.includes('--dev') }); console.log(`FreeRace: http://localhost:${port}`); }
+if (process.argv[1] === import.meta.filename) { const { port } = await startServer({ port: +(process.env.PORT || 8080), dev: process.argv.includes('--dev') }); console.log(`Nightspan: http://localhost:${port}`); }
