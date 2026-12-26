@@ -1,19 +1,67 @@
 # Nightspan
 
-A driving game for the browser, solo or with friends, built with Three.js (WebGL2) and Node. Cruise or race a graphite sports car across a 1.8 km suspension bridge into a dense downtown, at any time of day and in any weather.
+A driving game that runs in your browser. Cross a 1.8 km suspension bridge into a dense downtown, alone or with friends, at any time of day and in any weather.
+
+![The Coupe on the wet bridge at blue hour, with the lit skyline ahead](docs/images/hero.jpg)
+
+### [▶ Play now](https://nightspan.onrender.com/)
+
+Free, no sign-up. You need a keyboard, and Chrome is the tested browser. If nobody has played for a while, the first load takes about a minute.
+
+**[Run it](#run-it)** · **[Controls](#controls)** · **[Play with friends](#play-with-friends)** · **[Put it online](#put-it-online)**
+
+*All pictures are rendered by the game itself.*
+
+## Day, night, rain or shine
+
+| | |
+| --- | --- |
+| ![Driving off the bridge at sunset](docs/images/sunset.jpg) | ![Shop lights reflected on a wet street at night](docs/images/city-night.jpg) |
+| ![A downtown avenue in sunlight](docs/images/city-day.jpg) | ![Heavy rain and mist downtown](docs/images/storm.jpg) |
+| ![The city from the water by day](docs/images/skyline-day.jpg) | ![The Coupe on the bridge at night](docs/images/bridge-night.jpg) |
+
+## What you can do
+
+- **Drive freely** through the city and across the bridge.
+- **Race** 3-5 AI drivers on four courses.
+- **Beat your own ghost** in time trials.
+- **Escape the police** in pursuits.
+- **Earn credits** for drifts, near misses, speed and results, and spend them in the garage.
+- **Take a photo** or replay the last 28 seconds.
+
+These are the solo modes. Progress is saved in your browser.
+
+## Three cars
+
+| Coupe | Pip | Bulwark |
+| --- | --- | --- |
+| ![The Coupe, a low graphite sports car](docs/images/coupe.jpg) | ![Pip, a small electric city car](docs/images/pip.jpg) | ![Bulwark, an armoured van with a bull bar](docs/images/bulwark.jpg) |
+| The all-rounder: fast, low and planted. | A silent electric city car, quick off the line and sharp in turns. | An armoured van: slow, tough, and it pushes traffic aside. |
+
+All three are free in solo. Paint and upgrades are in the garage:
+
+![The garage, showing the Coupe and its figures](docs/images/garage.jpg)
+
+## A city that reacts
+
+- **Streets:** people jump clear, drivers honk and swerve, pigeons scatter, and leaves swirl behind you.
+- **Your driving (solo):** drive smoothly and the signals ahead turn green, windows light up and the music builds. Crash, and it all goes quiet for a while.
+- **Damage:** hits dent, scrape and crack the car where they land, and loose parts hang or tear off. Heavy damage costs speed and makes the steering pull. Settings can limit damage to looks or turn it off.
 
 ## Run it
 
+You need [Node.js](https://nodejs.org) 22 or later.
+
 ```sh
+git clone https://github.com/NT1906/nightspan.git
+cd nightspan
 npm install
-npm run dev                   # http://localhost:8080
+npm run dev
 ```
 
-The game loads the small files in `public/assets/opt`. To rebuild them, run `node tools/fetch-assets.mjs` (originals go to `assets-src`), then `node tools/optimize-assets.mjs`. The wall sheets and foliage are packed by `tools/pack-walls.py` and `tools/make-foliage.py`. The newer textures are not in `fetch-assets.mjs` yet; their sources are listed in [CREDITS.md](CREDITS.md) and the originals are in `assets-src`.
+Then open http://localhost:8080.
 
-For production, use `npm run build && npm start`. Set `PORT` to change the port. Node 22 or later is needed.
-
-## Play
+## Controls
 
 | Key | Action |
 | --- | --- |
@@ -22,28 +70,47 @@ For production, use `npm run build && npm start`. Set `PORT` to change the port.
 | Shift | Boost (solo) |
 | Esc / P | Menu and settings |
 | R | Solo: start a race or restart the event. In a room: start a race for everyone |
-| G | Garage: cars, paint and upgrades (solo) |
-| F / V | Photo mode / replay of the last 28 s (solo) |
+| G | Garage (solo) |
+| F / V | Photo mode / replay (solo) |
 | C / B | Change camera / look back |
 | H | Horn |
 | T / Y | Time of day / weather |
-| Q | Quality: low, medium, high, ultra, cinematic (for photos and strong graphics cards) |
+| Q | Picture quality |
 | M | Sound on/off |
 | Backspace | Reset to the last gate and repair the car |
 
-A gamepad also works.
+A gamepad should also work, but has not been tested with real hardware.
 
-**Solo** (a link without `?room=`): free drive, races against 3-5 AI drivers on four courses, time trials against your own ghost, and police pursuits. Drifts, near misses, speed and results earn credits for the garage. Progress is saved in the browser.
+## Play with friends
 
-**Three cars** (solo, all free): the Coupe; Pip, a silent electric city car that is quick off the line and turns sharply; and Bulwark, an armoured van that is slow, tough and pushes traffic aside.
+Add a room name to the address and share the link, for example https://nightspan.onrender.com/?room=friday. Everyone with the same room name drives together, up to 8 per room. Add `&name=Sam` to set your name.
 
-**Damage:** hits dent, scrape and crack the car where they land, and loose parts hang or tear off. Heavy damage costs some speed and makes the steering pull. Settings can limit damage to looks or turn it off. In rooms it never affects handling.
+The server runs the traffic and decides race results, so everyone sees the same cars and the same finishing order. In rooms every car is standard and damage never affects handling.
 
-**A living city:** people jump clear of the car, drivers honk and swerve, pigeons scatter, leaves swirl in your wake. In solo the city also reacts to you: drive smoothly and signals ahead turn green, windows light up and the music builds; crash and it all goes quiet for a while.
+## Put it online
 
-**Online:** to play with friends, share a room link such as `http://localhost:8080/?room=friday&name=Sam`. Rooms hold 8 drivers. In rooms every car is standard.
+The game is live at https://nightspan.onrender.com. To run your own copy, you need a host that keeps a Node server running. The repo includes a [Render](https://render.com) blueprint:
 
-The server simulates traffic and decides race results, so all players in a room see the same cars and the same finishing order.
+1. Sign in to Render with GitHub and open [Blueprints](https://dashboard.render.com/blueprints).
+2. Choose **New Blueprint Instance** and pick this repo (or your fork).
+
+On the free plan the server sleeps after 15 minutes without players, and the next visit takes about a minute to load.
+
+On any other host, run `npm ci --include=dev && npm run build`, then `npm start`. Set `PORT` to change the port.
+
+## Picture quality
+
+Press Q to switch. Measured on an Apple M1 (8 GB) in Chrome, in a 1440x790 window on a high-density screen:
+
+| Preset | Frames per second, day / night |
+| --- | --- |
+| Low | 219 / 209 |
+| Medium | 86 / 88 |
+| High | 71 / 81 |
+| Ultra | 56-60 / 60-62 |
+| Cinematic, for photos and strong graphics cards | 23 / 34 |
+
+Details are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Known flaws are listed in [docs/QA.md](docs/QA.md). Safari, Firefox and Windows have not been tested yet.
 
 ## Benchmark and tests
 
@@ -67,4 +134,10 @@ node tools/shot.mjs duo                                      # two live players 
 - `src/game/`, `src/ui/`: input, networking, audio, HUD; each file in `src/game/features/` is a self-contained feature (see `src/game/game.js`)
 - `assets-src/`: original textures, skies and car model; `public/assets/opt/`: the small copies the game loads
 
-Asset licences are in [CREDITS.md](CREDITS.md).
+## Rebuild the assets
+
+The game loads the small files in `public/assets/opt`, which are already in the repo. To rebuild them, run `node tools/fetch-assets.mjs` (originals go to `assets-src`), then `node tools/optimize-assets.mjs`. The wall sheets and foliage are packed by `tools/pack-walls.py` and `tools/make-foliage.py`. The newer textures are not in `fetch-assets.mjs` yet; their originals are in `assets-src`.
+
+## Credits
+
+Built with [Three.js](https://threejs.org), Node and Vite. The Coupe is based on "Car Concept" by Eric Chadwick (CC BY 4.0). Textures and skies are CC0, from Poly Haven and ambientCG. Full list: [CREDITS.md](CREDITS.md).
