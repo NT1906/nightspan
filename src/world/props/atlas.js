@@ -2,9 +2,8 @@
 import * as THREE from 'three'; import { rng } from '../../../shared/layout.js';
 const S = 2048, R = (x, y, w, h) => [x / S, 1 - (y + h) / S, (x + w) / S, 1 - y / S];
 export const RECT = { poster: R(2, 2, 252, 380), banner: R(1, 386, 126, 380), hoard: R(2, 770, 252, 380), name: R(2, 1154, 508, 60), sign: R(1, 1666, 126, 126), front: R(2, 1794, 252, 252) };
-export const STEP = { poster: 256 / S, banner: 128 / S, hoard: 256 / S, sign: 128 / S, front: 256 / S };
+export { STEP, nameUV } from './place.js'; import { STEP, nameUV } from './place.js';
 export const NAMES = ['Harbor St', 'Quarry St', 'Mercer Row', 'Lantern St', 'Foundry St', 'Orchard St', 'Chandler St', 'Tanner St', 'Wharf St', 'Alder St', 'Copper Av', 'Juniper Av', 'Marlow Av', 'Sterling Av', 'Kestrel Av', 'Linden Av', 'Bridge Av', 'Granite Av', 'Wickham Av', 'Calder Av', 'Rowan Av', 'Bellweather Av', 'Ashby Av', 'Cove Rd', 'Beacon Rd', 'Summit Rd', 'Gull Rd', 'Pine Way', 'Heath Way', 'Cedar Way', 'Fern Way', 'Moss Way'];
-export const nameUV = (i) => [((i % 4) * 512) / S, -(Math.floor(i / 4) * 64) / S];
 export function makeAtlas(ren) {
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), r = rng(99); g.fillStyle = '#555'; g.fillRect(0, 0, S, S);
   const cell = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); };

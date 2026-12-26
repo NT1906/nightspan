@@ -1,0 +1,75 @@
+// Every sound in the game, computed once at start (in a worker) as plain sample arrays. Pure maths, no WebAudio, so node can check levels and spectra.
+// make(name) -> { rate, ch: [Float32Array, ...] }. Loops join without a click: periodic by construction or cross-faded.
+const SR = 44100, LO = 22050, TAU = Math.PI * 2;
+const rand = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const noise = (n, seed) => { const r = rand(seed), o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = r() * 2 - 1; return o; };
+// RBJ biquad; returns a new array. type: lp | hp | bp (0 dB peak)
+function bq(x, type, f, q = 0.7, sr = SR) {
+  const w = (TAU * Math.min(f, sr * 0.45)) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al, a1 = (-2 * c) / a0, a2 = (1 - al) / a0; let b0, b1, b2;
+  if (type === 'lp') { b1 = (1 - c) / a0; b0 = b2 = b1 / 2; } else if (type === 'hp') { b1 = -(1 + c) / a0; b0 = b2 = -b1 / 2; } else { b0 = al / a0; b1 = 0; b2 = -b0; }
+  const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = x[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } return y;
+}
+const mix = (...l) => { const o = new Float32Array(Math.max(...l.map((e) => e[0].length))); for (const [x, g] of l) for (let i = 0; i < x.length; i++) o[i] += x[i] * g; return o; };
+const rms = (x) => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return Math.sqrt(s / x.length); };
+const level = (x, target, peak = 0.95) => { let p = 0; for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i])); const g = Math.min(target / (rms(x) || 1), peak / (p || 1)); for (let i = 0; i < x.length; i++) x[i] *= g; return x; };
+const toPeak = (x, p) => level(x, 1e9, p);
+// Loop: the first `fade` seconds are blended with what follows the end, so the last sample runs into the first one.
+const loop = (x, sec, sr = SR) => { const n = Math.round(sec * sr), f = x.length - n, o = x.slice(0, n); for (let i = 0; i < f; i++) { const k = i / f; o[i] = x[i] * Math.sqrt(k) + x[n + i] * Math.sqrt(1 - k); } return o; };
+const env = (x, fn, sr = SR) => { for (let i = 0; i < x.length; i++) x[i] *= fn(i / sr); return x; };
+const tail = (x, sec = 0.02, sr = SR) => { const n = Math.min(x.length, Math.round(sec * sr)); for (let i = 0; i < n; i++) x[x.length - 1 - i] *= i / n; return x; };
+const wander = (n, hz, seed, sr = SR) => { const r = rand(seed), o = new Float32Array(n), step = sr / hz; let a = 0, b = r() * 2 - 1; for (let i = 0, k = 0; i < n; i++, k++) { if (k >= step) { k = 0; a = b; b = r() * 2 - 1; } const u = k / step, s = u * u * (3 - 2 * u); o[i] = a + (b - a) * s; } return o; };
+
+// Eight-cylinder engine at a fixed speed: one pressure pulse per firing, uneven between cylinders, through a few fixed pipe resonances.
+export const ENGINE_RPM = [1200, 2600, 4600, 7200];
+function engine(rpm, load, seed) {
+  const cyc = (SR * 120) / rpm, N = Math.max(10, Math.round((0.95 * SR) / cyc)), L = Math.round(N * cyc), r = rand(seed), x = new Float32Array(L), W = [1, 0.8, 0.94, 1.1, 0.74, 1.06, 0.86, 0.98], T = [0, 0.012, -0.01, 0.006, 0.016, -0.012, 0.004, -0.006];
+  const a = (load ? 0.00075 : 0.00125) * SR * Math.pow(2600 / rpm, 0.35), len = Math.round(a * 11), hiss = load ? 0.5 : 0.22;
+  for (let k = 0; k < N * 8; k++) { const t0 = ((k / 8 + T[k % 8] * (load ? 1 : 1.6)) * L) / N + L, g = W[k % 8] * (1 + (r() - 0.5) * (load ? 0.12 : 0.45)); for (let i = 0; i < len; i++) { const u = i / a, p = u * Math.exp(1 - u); x[Math.floor(t0 + i) % L] += g * p * (1 + hiss * (r() * 2 - 1)); } }
+  let m = 0; for (const v of x) m += v / L; const two = new Float32Array(L * 2); for (let i = 0; i < L * 2; i++) two[i] = x[i % L] - m; // the filters settle in the first copy, the second one is kept: periodic
+  const y = mix([bq(two, 'lp', load ? 2600 : 900, 0.7), 0.55], [bq(two, 'bp', 98, 2.2), 0.9], [bq(two, 'bp', 205, 2.4), 0.8], [bq(two, 'bp', 430, 3), load ? 1.5 : 0.9], [bq(two, 'bp', 930, 2.5), load ? 1.6 : 0.55], [bq(two, 'bp', 2100, 1.8), load ? 1.3 : 0.28]);
+  const o = level(y, 0.3, 10).slice(L), d = load ? 1.9 : 1.1; for (let i = 0; i < L; i++) o[i] = Math.tanh(o[i] * d); let c = 0; for (const v of o) c += v / L; for (let i = 0; i < L; i++) o[i] -= c; return { rate: SR, ch: [level(o, 0.2)] };
+}
+const st = (f) => ({ rate: f.rate, ch: [f.one(1), f.one(2)] });
+const strike = (sec, parts, hit, seed) => { const n = Math.round(sec * SR), o = new Float32Array(n); for (const [f, g, d] of parts) { const ph = f * 0.37; for (let i = 0; i < n; i++) o[i] += g * Math.sin(TAU * f * (i / SR) + ph) * Math.exp(-i / SR / d); } const b = env(noise(n, seed), (t) => Math.exp(-t / hit[1])); return tail(mix([o, 1], [bq(b, 'bp', hit[2], 0.8), hit[0]])); };
+const attack = (x, ms = 1.5) => { const n = Math.round((ms / 1000) * SR); for (let i = 0; i < n; i++) x[i] *= i / n; return x; };
+const note = (f, sec, parts, a, d) => { const n = Math.round(sec * SR), o = new Float32Array(n); for (const [m, g] of parts) for (let i = 0; i < n; i++) o[i] += g * Math.sin((TAU * f * m * i) / SR); return tail(env(o, (t) => Math.min(1, t / a) * Math.exp(-t / d)), 0.05); };
+
+export const SOUNDS = {
+  ...Object.fromEntries(ENGINE_RPM.flatMap((r, i) => [[`on${i}`, () => engine(r, 1, 11 + i)], [`off${i}`, () => engine(r, 0, 31 + i)]])),
+  turbo: () => { const n = SR * 2.3 | 0, o = noise(n, 5), w = wander(n, 9, 6); let ph = 0; for (let i = 0; i < n; i++) ph += (2600 * (1 + 0.004 * w[i])) / SR, o[i] = o[i] * 0.5 + 0.35 * Math.sin(TAU * ph); return { rate: SR, ch: [level(loop(bq(bq(o, 'bp', 2600, 3), 'bp', 2700, 1.5), 2), 0.12)] }; },
+  road: () => { const x = noise(SR * 3.4 | 0, 21); return { rate: SR, ch: [level(loop(mix([bq(x, 'lp', 170, 0.8), 3], [bq(x, 'bp', 760, 0.8), 0.55], [bq(x, 'bp', 1900, 0.9), 0.12]), 3), 0.16)] }; },
+  wetroad: () => { const n = SR * 3.4 | 0, w = wander(n, 14, 23), x = bq(bq(noise(n, 22), 'hp', 1900, 0.6), 'lp', 8000, 0.6); for (let i = 0; i < n; i++) x[i] *= 1 + 0.3 * w[i]; return { rate: SR, ch: [level(loop(x, 3), 0.14)] }; },
+  wind: () => { const n = SR * 5.5 | 0, w = wander(n, 1.6, 25), x = noise(n, 24), y = mix([bq(x, 'bp', 330, 0.6), 1], [bq(x, 'bp', 1050, 0.9), 0.35]); for (let i = 0; i < n; i++) y[i] *= 1 + 0.35 * w[i]; return { rate: SR, ch: [level(loop(bq(y, 'lp', 1300, 0.6), 5), 0.16)] }; },
+  rain: () => st({ rate: SR, one: (s) => { const x = noise(SR * 4.4 | 0, 40 + s); return level(loop(mix([bq(bq(x, 'hp', 1300, 0.5), 'lp', 7500, 0.5), 1], [bq(x, 'bp', 520, 0.6), 0.5]), 4), 0.1); } }),
+  roof: () => st({ rate: SR, one: (s) => { const n = SR * 4.4 | 0, r = rand(50 + s), x = new Float32Array(n); for (let k = 0; k < 420; k++) { const i0 = Math.floor(r() * (n - 2600)), f = 380 + 1500 * r() * r(), g = 0.15 + r() ** 4, d = 0.003 + 0.006 * r(); for (let i = 0; i < 2500; i++) x[i0 + i] += g * Math.sin((TAU * f * i) / SR) * Math.exp(-i / SR / d) * Math.min(1, i / 30); } return level(loop(x, 4), 0.055); } }),
+  squeal: () => { const n = SR * 3.4 | 0, w = wander(n, 7, 61), a = wander(n, 11, 62), b = wander(n, 60, 63), x = new Float32Array(n), z = noise(n, 64); let p = 0, q = 0; for (let i = 0; i < n; i++) { p += (890 * (1 + 0.07 * w[i] + 0.012 * b[i])) / SR; q += (1130 * (1 + 0.05 * a[i])) / SR; x[i] = (0.6 + 0.4 * a[i]) * (Math.sin(TAU * p) + 0.42 * Math.sin(2 * TAU * p) + 0.2 * Math.sin(3 * TAU * p)) + (0.4 + 0.4 * w[i]) * Math.sin(TAU * q) + 0.3 * z[i]; } return { rate: SR, ch: [level(loop(bq(bq(x, 'hp', 500), 'lp', 3600), 3), 0.14)] }; },
+  scrub: () => { const n = SR * 2.8 | 0, x = noise(n, 65), b = wander(n, 45, 66), y = mix([bq(x, 'bp', 480, 0.7), 1], [bq(x, 'bp', 1500, 0.8), 0.6]); for (let i = 0; i < n; i++) y[i] *= 1 + 0.4 * b[i]; return { rate: SR, ch: [level(loop(y, 2.4), 0.15)] }; },
+  city: () => st({ rate: LO, one: (s) => { const n = LO * 13.5 | 0, x = noise(n, 70 + s), a = wander(n, 0.45, 73 + s, LO), b = wander(n, 0.8, 77 + s, LO), l = bq(bq(x, 'lp', 130, 0.7, LO), 'hp', 35, 0.7, LO), m = bq(x, 'bp', 420, 0.5, LO); for (let i = 0; i < n; i++) l[i] = l[i] * 3 * (1 + 0.3 * a[i]) + m[i] * 0.22 * (1 + 0.7 * b[i]); return level(loop(l, 12, LO), 0.1); } }),
+  bridge: () => { const n = LO * 6.9 | 0, x = noise(n, 81), w = wander(n, 1.1, 82, LO), y = mix(...[[56, 14, 1], [88, 16, 0.8], [131, 18, 0.6], [205, 20, 0.3]].map(([f, q, g]) => [bq(x, 'bp', f, q, LO), g])); for (let i = 0; i < n; i++) y[i] *= 1 + 0.3 * w[i]; return { rate: LO, ch: [level(loop(y, 6, LO), 0.14)] }; },
+  boost: () => { const n = SR * 2.8 | 0, x = noise(n, 85); return { rate: SR, ch: [level(loop(mix([bq(x, 'bp', 1500, 0.6), 0.8], [bq(x, 'bp', 260, 1), 1], [bq(x, 'hp', 5200), 0.25]), 2.4), 0.15)] }; },
+  // another car: tyre roar over a dull engine hum
+  passing: () => { const n = SR * 3.4 | 0, x = noise(n, 91), y = mix([bq(x, 'bp', 820, 0.7), 1], [bq(x, 'lp', 240, 0.7), 1.6]); level(y, 0.14); const w = wander(n, 5, 92); let p = 0; for (let i = 0; i < n; i++) { p += (86 * (1 + 0.01 * w[i])) / SR; y[i] += 0.075 * Math.sin(TAU * p) + 0.05 * Math.sin(2 * TAU * p) + 0.02 * Math.sin(3 * TAU * p); } return { rate: SR, ch: [level(loop(y, 3), 0.15)] }; },
+  siren: () => { const n = SR * 3.6 | 0, f = (i) => 640 + 700 * (0.5 - 0.5 * Math.cos((TAU * i) / n)) ** 0.8; let tot = 0; for (let i = 0; i < n; i++) tot += f(i) / SR; const k = Math.round(tot) / tot, x = new Float32Array(n * 2); let p = 0; for (let i = 0; i < 2 * n; i++) { p += (f(i % n) * k) / SR; x[i] = Math.tanh(2.2 * Math.sin(TAU * p)) + 0.2 * Math.sin(2 * TAU * p); } return { rate: SR, ch: [level(bq(bq(x, 'hp', 500), 'lp', 3000).slice(n), 0.16)] }; },
+  horn: () => { const n = SR * 0.5, x = new Float32Array(n * 2); for (const f of [416, 524]) for (let h = 1; h <= 9; h++) for (let i = 0; i < n * 2; i++) x[i] += Math.sin((TAU * f * h * i) / SR + h) / h ** 0.8; return { rate: SR, ch: [level(mix([bq(x, 'bp', 1300, 0.7), 1], [bq(x, 'lp', 700), 0.35]).slice(n), 0.18)] }; },
+  // --- one-shots ---
+  joint: () => ({ rate: SR, ch: [toPeak(attack(strike(0.32, [[68, 1, 0.05], [118, 0.8, 0.035], [236, 0.5, 0.024], [410, 0.25, 0.014]], [2.2, 0.014, 620], 101)), 0.8)] }),
+  thud: () => ({ rate: SR, ch: [toPeak(attack(strike(0.7, [[54, 1, 0.1], [96, 0.9, 0.07], [188, 0.7, 0.045], [330, 0.4, 0.03]], [3, 0.05, 480], 102)), 0.9)] }),
+  crunch: () => { const n = SR * 0.95 | 0, r = rand(103), x = new Float32Array(n), z = noise(n, 104); for (let k = 0; k < 46; k++) { const t0 = Math.floor(r() ** 2.2 * 0.5 * SR), g = (1 - t0 / SR) * (0.3 + 0.7 * r()), f = 500 + 3800 * r() * r(), d = 0.006 + 0.03 * r(); for (let i = 0; i < SR * 0.14 && t0 + i < n; i++) x[t0 + i] += g * Math.exp(-i / SR / d) * (0.55 * Math.sin((TAU * f * i) / SR) + 0.8 * z[(t0 * 3 + i) % n]); } return { rate: SR, ch: [toPeak(attack(tail(bq(bq(x, 'lp', 5200), 'hp', 130), 0.1)), 0.9)] }; },
+  scrape: () => { const n = SR * 0.42 | 0, x = noise(n, 105), w = wander(n, 90, 106), y = mix([bq(x, 'bp', 2300, 3), 1], [bq(x, 'bp', 3700, 5), 0.8], [bq(x, 'bp', 900, 1), 0.5]); for (let i = 0; i < n; i++) y[i] *= 1 + 0.7 * w[i]; return { rate: SR, ch: [toPeak(tail(env(y, (t) => Math.min(1, t / 0.015) * Math.exp(-t / 0.16)), 0.05), 0.8)] }; },
+  metal: () => ({ rate: SR, ch: [toPeak(attack(strike(1.1, [[236, 0.6, 0.16], [517, 0.8, 0.22], [873, 0.7, 0.2], [1390, 0.5, 0.16], [2117, 0.35, 0.11], [3300, 0.2, 0.06]], [1.6, 0.03, 1700], 107), 0.8), 0.85)] }),
+  wood: () => ({ rate: SR, ch: [toPeak(attack(strike(0.36, [[168, 1, 0.03], [345, 0.6, 0.022], [720, 0.3, 0.012]], [1.4, 0.03, 850], 108)), 0.85)] }),
+  glass: () => { const n = SR * 1.3 | 0, r = rand(109), x = env(bq(noise(n, 110), 'hp', 3000), (t) => 0.8 * Math.exp(-t / 0.05)); for (let k = 0; k < 70; k++) { const t0 = Math.floor(r() ** 1.8 * 0.75 * SR), f = 2200 + 5200 * r(), g = 0.2 * r() * (1.1 - t0 / SR), d = 0.02 + 0.07 * r(); for (let i = 0; i < SR * 0.35 && t0 + i < n; i++) x[t0 + i] += g * Math.sin((TAU * f * i) / SR) * Math.exp(-i / SR / d) * Math.min(1, i / 20); } return { rate: SR, ch: [toPeak(attack(tail(x, 0.1)), 0.7)] }; },
+  leaves: () => { const n = SR * 0.6 | 0, w = wander(n, 70, 112), x = bq(noise(n, 111), 'bp', 3200, 0.6); for (let i = 0; i < n; i++) x[i] *= 1 + w[i]; return { rate: SR, ch: [toPeak(tail(env(x, (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.15)), 0.08), 0.6)] }; },
+  pop: () => { const n = SR * 0.13 | 0, x = env(noise(n, 113), (t) => Math.exp(-t / 0.011)); return { rate: SR, ch: [toPeak(attack(tail(mix([bq(x, 'bp', 340, 1.4), 1.6], [bq(x, 'bp', 1150, 1.2), 0.8])), 0.5), 0.85)] }; },
+  valve: () => { const n = SR * 0.5 | 0, x = noise(n, 114), w = wander(n, 34, 115); for (let i = 0; i < n; i++) x[i] *= 1 + 0.5 * w[i]; return { rate: SR, ch: [toPeak(tail(env(mix([bq(x, 'bp', 3100, 1), 1], [bq(x, 'bp', 1500, 1), 0.5]), (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.12)), 0.1), 0.6)] }; },
+  whoosh: () => { const n = SR * 0.9 | 0, x = noise(n, 116); return { rate: SR, ch: [toPeak(tail(env(mix([bq(x, 'bp', 700, 0.8), 1], [bq(x, 'bp', 2100, 0.8), 0.5]), (t) => Math.sin(Math.min(1, t / 0.88) * Math.PI) ** 2), 0.05), 0.7)] }; },
+  thunder: () => { const n = LO * 7, r = rand(117), x = noise(n, 118), e = new Float32Array(n); for (let k = 0; k < 16; k++) { const t0 = k ? 0.1 + r() * 3.4 : 0.02, g = k ? 0.75 * r() * Math.exp(-t0 / 2.4) : 0.9, d = 0.25 + 0.7 * r(); for (let i = Math.floor(t0 * LO); i < n; i++) { const t = i / LO - t0; e[i] += g * Math.min(1, t / 0.06) * Math.exp(-t / d); } } const y = mix([bq(bq(x, 'lp', 95, 0.7, LO), 'lp', 190, 0.7, LO), 3], [bq(x, 'bp', 240, 0.5, LO), 0.18]); for (let i = 0; i < n; i++) y[i] *= e[i]; return { rate: LO, ch: [toPeak(tail(bq(y, 'hp', 34, 0.7, LO), 1, LO), 0.9)] }; },
+  click: () => ({ rate: SR, ch: [toPeak(attack(strike(0.05, [[1500, 0.6, 0.006], [2600, 0.3, 0.004]], [0.5, 0.004, 2400], 119), 0.4), 0.5)] }),
+  beep: () => ({ rate: SR, ch: [toPeak(note(520, 0.34, [[1, 1], [2, 0.25], [3, 0.08]], 0.004, 0.11), 0.7)] }),
+  chime: () => ({ rate: SR, ch: [toPeak(note(660, 1.2, [[1, 1], [2.01, 0.35], [3.98, 0.12]], 0.003, 0.28), 0.6)] }),
+  // --- instruments of the night-drive music (220 Hz, transposed by playback rate) ---
+  pad: () => { const n = SR * 7, mk = (s) => { const o = new Float32Array(n), w = wander(n, 0.7, 120 + s); for (const [d, g] of [[1, 1], [1.004, 0.8], [0.9955, 0.8], [0.5, 0.5]]) { let p = s * 0.21 + d; for (let i = 0; i < n; i++) { p += (220 * d) / SR; const v = p % 1; o[i] += g * (v * 2 - 1); } } const y = bq(bq(o, 'lp', 620, 0.6), 'lp', 900, 0.6); return tail(env(y, (t) => Math.min(1, t / 1.6) * (t > 4.6 ? Math.exp(-(t - 4.6) / 0.8) : 1) * (1 + 0.08 * w[Math.floor(t * SR)])), 0.4); }; return { rate: SR, ch: [toPeak(mk(1), 0.6), toPeak(mk(2), 0.6)] }; },
+  pluck: () => ({ rate: SR, ch: [toPeak(note(220, 1.6, [[1, 1], [2, 0.42], [3, 0.2], [4, 0.07]], 0.006, 0.32), 0.6)] }),
+  bass: () => ({ rate: SR, ch: [toPeak(note(55, 2.4, [[1, 1], [2, 0.35], [3, 0.1]], 0.03, 0.9), 0.7)] }),
+};
+export const make = (name) => SOUNDS[name]();

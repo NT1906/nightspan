@@ -1,16 +1,19 @@
 // Soft volumes: tyre spray behind vehicles on wet roads, a thin drifting mist on the road, cloud wisps around the bridge towers and tallest skyscrapers.
 import * as THREE from 'three'; import { quads, wxMaterial, randoms, rand } from './common.js'; import { BRIDGE as B, buildings } from '../../../shared/layout.js'; import { CAR_TYPES } from '../../../shared/traffic.js';
 const CARS = 14, PUFFS = 56;
+// Spray is a continuous plume: many small, faint, similar puffs per wheel, stretched along the direction of travel as speed rises (single strong puffs read as ghosts at 150 km/h).
+// uCA = x y z heading, uCB = speed, length (negative: the hero, whose plume is packed into the few metres before the chase camera), width, tail light
 const SPRAY_V = /* glsl */ `attribute vec4 aR; attribute float aC; uniform vec4 uCA[${CARS}], uCB[${CARS}]; varying vec2 vQ; varying vec2 vN; varying vec4 vC; varying float vH;
 void main(){
-  vec4 A = uCA[int(aC)], K = uCB[int(aC)]; float v = K.x, T = 0.42 + 0.25 * aR.z, u = uT / T + aR.w, age = fract(u), g = fract(sin(floor(u) * 12.99 + aR.x * 78.2 + aC * 3.7) * 43758.5), g2 = fract(g * 57.3), amt = smoothstep(4.0, 26.0, v) * uWet; vec3 F = vec3(sin(A.w), 0.0, -cos(A.w)), R = vec3(-F.z, 0.0, F.x);
+  vec4 A = uCA[int(aC)], K = uCB[int(aC)]; float v = K.x, me = step(K.y, 0.0), sp = min(v / 24.0, 2.2), T = (0.42 + 0.25 * aR.z) * mix(1.0, min(1.0, 26.0 / max(v, 1.0)), me), u = uT / T + aR.w, age = fract(u), g = fract(sin(floor(u) * 12.99 + aR.x * 78.2 + aC * 3.7) * 43758.5), g2 = fract(g * 57.3), amt = smoothstep(4.0, 26.0, v) * uWet; vec3 F = vec3(sin(A.w), 0.0, -cos(A.w)), R = vec3(-F.z, 0.0, F.x);
   if (amt < 0.01) { gl_Position = WX_CULL; return; }
-  float side = aR.x < 0.5 ? -1.0 : 1.0, sp = min(v / 24.0, 1.6), S = (0.1 + 0.5 * age) * (0.55 + 0.9 * g2) * sqrt(sp);
-  vec3 p = A.xyz - F * (K.y * 0.47 + v * age * T * (0.45 + 0.3 * g)) + R * (aR.y < 0.3 ? (g2 - 0.5) * K.z * 1.1 : side * K.z * 0.42 + (g2 - 0.45) * (0.3 + 1.2 * age)) + vec3(0.0, 0.07 + (0.08 + 0.5 * g * g) * sqrt(age) * sp, 0.0) + uWind * age * 0.15;
-  float road = wxRoadY(p.z), d; vec3 c = p; vQ = position.xy; vec3 V = c - cameraPosition; d = length(V); V /= d; float al = length(cross(F, V)); vec3 X = normalize(mix(VR, F * (dot(F, VR) < 0.0 ? -1.0 : 1.0), smoothstep(0.1, 0.6, al))), Y = normalize(cross(X, V)); if (Y.y < 0.0) Y = -Y; p += (X * vQ.x * (1.1 + 1.6 * al) + Y * vQ.y * 0.9) * S; vH = (p.y - road) / 0.18; vN = vQ * vec2(0.34, 0.2) * (0.7 + 0.6 * aR.y) + vec2(g, g2) * 7.0 + vec2(0.0, uT * 0.15);
-  float tail = 1.0 - smoothstep(0.0, 0.9, age);
-  vec3 L = wxLight(c, V) * 1.1 + vec3(1.0, 0.04, 0.015) * min(uLamp + uRain * 0.4, 1.0) * K.w * tail * 0.045;
-  float a = amt * smoothstep(0.0, 0.2, age) * (1.0 - age) * (1.0 - age) * (1.0 - age) * (0.15 + 1.5 * g2 * g2) * smoothstep(1.2, 5.0, d) * (1.0 - smoothstep(110.0, 160.0, d)) * (0.2 + 0.1 * uRain) / max(1.0, sp); vC = vec4(frFog(L, c) * a, a * 0.8); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  float side = aR.x < 0.5 ? -1.0 : 1.0, S = (0.09 + 0.5 * age) * (0.65 + 0.6 * g2) * sqrt(sp), mid = step(aR.y, 0.3);
+  vec3 p = A.xyz - F * (abs(K.y) * 0.45 + v * age * T * (0.45 + 0.3 * g)) + R * mix(side * K.z * 0.42 + (g2 - 0.42) * side * (0.2 + 1.0 * age), (g2 - 0.5) * K.z, mid) + vec3(0.0, 0.05 + (0.06 + 0.52 * g * g) * sqrt(age) * sp * mix(1.0, 0.6, mid), 0.0) + uWind * age * 0.15;
+  float road = wxRoadY(p.z), d; vec3 c = p; vQ = position.xy; vec3 V = c - cameraPosition; d = length(V); V /= d; float al = length(cross(F, V)); vec3 X = normalize(mix(VR, F * (dot(F, VR) < 0.0 ? -1.0 : 1.0), smoothstep(0.1, 0.6, al))), Y = normalize(cross(X, V)); if (Y.y < 0.0) Y = -Y; S = min(S, 0.2 * d);
+  p += (X * vQ.x * (1.0 + (1.2 + 1.5 * sp) * al) + Y * vQ.y * 0.9) * S; vH = (p.y - road) / 0.18; vN = vQ * vec2(0.42, 0.24) * (0.7 + 0.6 * aR.y) + vec2(g, g2) * 7.0 + vec2(0.0, uT * 0.15);
+  float tail = 1.0 - smoothstep(0.0, 0.45, age * T * v * 0.12);
+  vec3 L = wxLight(c, V) * 1.1 + vec3(1.0, 0.04, 0.015) * min(uLamp + uRain * 0.4, 1.0) * K.w * tail * 0.04;
+  float a = amt * smoothstep(0.0, 0.12, age) * (1.0 - age) * (1.0 - age) * (0.5 + 0.5 * g2) * smoothstep(1.2, 5.0, d) * (1.0 - smoothstep(110.0, 160.0, d)) * (0.13 + 0.09 * uRain) * mix(1.5, 2.1, me) / max(1.0, sqrt(sp)); vC = vec4(frFog(L, c) * a, a * 0.8); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const PUFF_F = /* glsl */ `uniform sampler2D uNoise; varying vec2 vQ; varying vec2 vN; varying vec4 vC; varying float vH; void main(){ float e = max(1.0 - dot(vQ, vQ), 0.0); gl_FragColor = vC * (e * smoothstep(0.25, 0.8, texture2D(uNoise, vN).r + e * 0.15) * clamp(vH, 0.0, 1.0)); }`;
 const DECK_V = /* glsl */ `attribute vec4 aR; varying vec2 vQ; varying vec2 vN; varying vec4 vC; varying float vH;
@@ -39,6 +42,6 @@ export default function create(ctx) {
   return { meshes: [spray, deck, wisps], update() {
     const w = ctx.weather, f = ctx.camera.position; spray.visible = w.wet > 0.05 && ctx.on('spray'); deck.visible = w.wet > 0.05 && ctx.on('mist'); uWisp.value = Math.min(1, Math.max(0, w.fog - 1) * 1.6 + w.rain * 0.5); wisps.visible = uWisp.value > 0.02 && ctx.on('mist'); if (!spray.visible) return; spray.geometry.instanceCount = PUFFS * (ctx.q.rain > 3000 ? CARS : 5);
     const near = ctx.vehicles.filter((v) => Math.abs(v.v) > 4).map((v) => [v.hero ? -1 : Math.hypot(v.x - f.x, v.z - f.z), v]).filter((a) => a[0] < 160).sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < CARS; i++) { const v = near[i]?.[1]; if (!v) { uCB.value[i].x = 0; continue; } uCA.value[i].set(v.x, v.y, v.z, v.h); uCB.value[i].set(Math.abs(v.v), v.len, CAR_TYPES[v.type]?.wid ?? 1.95, v.brake ? 2.2 : 1); }
+    for (let i = 0; i < CARS; i++) { const v = near[i]?.[1]; if (!v) { uCB.value[i].x = 0; continue; } uCA.value[i].set(v.x, v.y, v.z, v.h); uCB.value[i].set(Math.abs(v.v), v.hero ? -v.len : v.len, CAR_TYPES[v.type]?.wid ?? 1.95, v.brake ? 2.2 : 1); }
   } };
 }

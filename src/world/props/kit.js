@@ -44,4 +44,13 @@ export class Kit {
   add(k) { const o = this.p.length / 3; for (const f of 'pncau') for (const x of k[f]) this[f].push(x); for (const x of k.i) this.i.push(o + x); return this; }
   build() { const g = new THREE.BufferGeometry(), S = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); S('position', this.p, 3); S('normal', this.n, 3); S('aC', this.c, 3); S('aP', this.a, 4); S('aU', this.u, 2); g.setIndex(this.i); g.computeBoundingSphere(); return g; }
 }
-export const pick = (r, list) => { let s = 0; for (const e of list) s += e[1]; let u = r() * s; for (const e of list) if ((u -= e[1]) <= 0) return e[0]; return list[0][0]; };
+export { pick } from './place.js';
+// A distant version of a finished model: parts too thin or too small to see from afar (spokes, bevels, bolts, handles) are left out.
+export function distant(g) {
+  const I = g.index.array, P = g.attributes.position, n = P.count, up = new Int32Array(n).map((_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < I.length; i += 3) { const a = root(I[i]); up[root(I[i + 1])] = a; up[root(I[i + 2])] = root(I[i]); }
+  const box = new Map(); for (let i = 0; i < n; i++) { const r = root(i); let b = box.get(r); if (!b) box.set(r, (b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9])); const v = [P.getX(i), P.getY(i), P.getZ(i)]; for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], v[k]); b[k + 3] = Math.max(b[k + 3], v[k]); } }
+  const keep = new Set(); for (const [r, b] of box) { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => y - x); if (d[0] > 0.07 && d[1] > 0.018) keep.add(r); }
+  const at = new Map(), idx = [], from = []; for (const i of I) { if (!keep.has(root(i))) continue; let j = at.get(i); if (j === undefined) { j = from.length; at.set(i, j); from.push(i); } idx.push(j); }
+  const o = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const s = a.itemSize, A = new a.array.constructor(from.length * s); from.forEach((i, j) => { for (let c = 0; c < s; c++) A[j * s + c] = a.array[i * s + c]; }); o.setAttribute(k, new THREE.BufferAttribute(A, s, a.normalized)); } o.setIndex(idx); return o;
+}

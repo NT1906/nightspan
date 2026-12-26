@@ -11,13 +11,16 @@ export class Field {
   // A cell is hidden when one city block covers all four corners of its bounds (a convex occluder's shadow is convex).
   hidden(s, X, Y, Z) { if (s.stamp === this.stamp) return s.hid; s.stamp = this.stamp; s.hid = false; const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2; for (const r of OCC) if (crosses(r, X, Y, Z, mx, mz) && crosses(r, X, Y, Z, s.x0, s.z0) && crosses(r, X, Y, Z, s.x1, s.z0) && crosses(r, X, Y, Z, s.x0, s.z1) && crosses(r, X, Y, Z, s.x1, s.z1)) { s.hid = true; break; } return s.hid; }
   // lods: [{geo, mat, max, cast, reflect}] ascending max distance
-  type(name, lods, { feature, radius = 3, high = 4 } = {}) { this.types.set(name, { name, lods, feature, radius, high, cells: new Map(), n: 0 }); return this; }
+  type(name, lods, { feature, radius = 3, high = 4, fade = false } = {}) { this.types.set(name, { name, lods, feature, radius, high, fade, cells: new Map(), n: 0 }); return this; }
   add(name, x, y, z, ry = 0, { s = 1, sy = s, tint = 0xffffff, id = 0, u = 0, v = 0, tilt = 0, roll = 0 } = {}) {
     const t = this.types.get(name), k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let c = t.cells.get(k); if (!c) t.cells.set(k, (c = { k, m: [], a: [], x: 0, z: 0, y: 0, y1: 0, n: 0 }));
-    M.compose(P.set(x, y, z), tilt || roll ? Q.setFromEuler(E.set(tilt, ry, roll, 'YXZ')) : Q.setFromAxisAngle(UP, ry), S.set(s, sy, s)); for (const e of M.elements) c.m.push(e); c.a.push(tint, id, u, v); c.x += x; c.z += z; c.y += y; c.n++; t.n++;
+    M.compose(P.set(x, y, z), tilt || roll ? Q.setFromEuler(E.set(tilt, ry, roll, 'YXZ')) : Q.setFromAxisAngle(UP, ry), S.set(s, sy, s)); for (const e of M.elements) c.m.push(e); c.a.push(tint, id, u, v); c.x += x; c.z += z; c.y += y; t.n++; return { t, c, i: c.n++ };
   }
+  // Take one instance out of the picture (shared/obstacles.js knocked it over) or put it back. h: what add() returned.
+  hide(h, on = true) { const m = h.c.m, o = h.i * 16; if (on === !!h.was) return; if (on) { h.was = m.slice(o, o + 12); m.fill(0, o, o + 12); } else { m.set(h.was, o); h.was = null; } this.dirty = true; }
   finish() {
     for (const t of this.types.values()) {
+      if (t.fade) for (const c of t.cells.values()) for (let i = 0; i < c.n; i++) c.a[i * 4 + 1] += 4096 * t.lods.at(-1).max; // the fade material reads its range from here
       for (const c of t.cells.values()) { c.x /= c.n; c.y /= c.n; c.z /= c.n; c.m = new Float32Array(c.m); c.a = new Float32Array(c.a); let r = 0; for (let i = 0; i < c.n; i++) r = Math.max(r, Math.hypot(c.m[i * 16 + 12] - c.x, c.m[i * 16 + 14] - c.z)); c.r = r + t.radius + t.high; let s = this.sup.get(c.k); if (!s) this.sup.set(c.k, (s = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, stamp: -1, hid: false })); for (let i = 0; i < c.n; i++) { const x = c.m[i * 16 + 12], z = c.m[i * 16 + 14], w = t.radius * 1.2 + 0.5; s.x0 = Math.min(s.x0, x - w); s.x1 = Math.max(s.x1, x + w); s.z0 = Math.min(s.z0, z - w); s.z1 = Math.max(s.z1, z + w); } c.s = s; }
       t.cells = [...t.cells.values()]; t.meshes = [];
       if (!t.n) continue;
@@ -26,7 +29,7 @@ export class Field {
   }
   update(force) {
     const c = this.ctx.camera; c.updateMatrixWorld(); const d = c.getWorldDirection(P);
-    if (!force && !this.ctx.cut && this.last.distanceToSquared(c.position) < 12 && this.dir.dot(d) > 0.9976) return; this.last.copy(c.position); this.dir.copy(d);
+    if (!force && !this.dirty && !this.ctx.cut && this.last.distanceToSquared(c.position) < 12 && this.dir.dot(d) > 0.9976) return; this.dirty = false; this.last.copy(c.position); this.dir.copy(d);
     const w = this.cam; w.copy(c, false); w.fov = Math.min(150, c.fov + 14); w.far = 3000; w.updateProjectionMatrix(); w.position.copy(c.position); w.quaternion.copy(c.quaternion); w.updateMatrixWorld(true); this.fr.setFromProjectionMatrix(M.multiplyMatrices(w.projectionMatrix, w.matrixWorldInverse));
     const X = c.position.x, Y = c.position.y, Z = c.position.z, city = Math.abs(Z) > 300; this.stamp++;
     for (const t of this.types.values()) {

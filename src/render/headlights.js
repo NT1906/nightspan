@@ -1,7 +1,7 @@
 // Vehicle light: (1) fills G.uHL* each frame with the most relevant low beams (hero first, then nearest, preferring those in front of the camera);
 // (2) draws one ground decal per nearby vehicle that multiplies the road by contact occlusion + street-lamp shadows and adds the red pool behind tail/brake lights.
 // ctx.vehicles = [{x,y,z,h,v,brake,len,hero,type}]
-import * as THREE from 'three'; import { G, MAX_HL } from './globals.js'; import { FOG_GLSL, LAMP_GLSL, lampLattice } from './materials.js';
+import * as THREE from 'three'; import { G, MAX_HL } from './globals.js'; import { FOG_GLSL, LAMP_GLSL, lampLattice, MAX_VL } from './materials.js';
 import { deckSlope } from '../../shared/layout.js'; import { CAR_TYPES } from '../../shared/traffic.js';
 const KINDS = [[1, 0.93, 0.84], [1, 0.8, 0.56], [0.88, 0.94, 1.06], [1, 0.76, 0.5]]; // LED, halogen, cold LED/HID, old halogen
 const FRAG = /* glsl */ `varying vec3 vW, vP; varying vec4 vB, vC; uniform float uTime, uWet, uRain, uLamp, uLampI, uAmbE; uniform vec3 uBounce;
@@ -40,9 +40,12 @@ export default function create(ctx) {
     for (let i = 0; i < MAX_HL; i++) {
       const p = G.uHLPos.value[i], q = lit[i]; if (!q) { p.w = 0; continue; } const { v, fx, fz } = q, L = v.len * 0.48, H = q.h > 2 ? 0.85 : 0.66;
       p.set(v.x + fx * L, v.y + H + q.slope * L, v.z + fz * L, v.hero ? 75 : 60); const dy = q.slope - 0.012, l = Math.hypot(1, dy); for (const s of [-1, 1]) for (const r of [0, p.w]) { const x = p.x + fx * r - fz * s * (r * 0.55 + 1.2), z = p.z + fz * r + fx * s * (r * 0.55 + 1.2); bx.x = Math.min(bx.x, x); bx.y = Math.min(bx.y, z); bx.z = Math.max(bx.z, x); bx.w = Math.max(bx.w, z); } G.uHLDir.value[i].set(fx / l, dy / l, fz / l, 0.86);
-      const id = v.hero ? 2 : typeof v.id === 'number' ? v.id : 0, c = KINDS[v.hero ? 0 : (id * 7) % 4]; G.uHLCol.value[i].set(...c).multiplyScalar(v.hero ? 900 : 640 + ((id * 37) % 5) * 70);
+      const id = v.hero ? 2 : typeof v.id === 'number' ? v.id : 0, c = KINDS[v.hero ? 0 : (id * 7) % 4]; G.uHLCol.value[i].set(...c).multiplyScalar(v.hero ? 1300 : 640 + ((id * 37) % 5) * 70);
       const o = G.uHLOcc.value[i].set(1e4, 0, 0, 0); for (const u of items) { if (u === q) continue; const ox = u.v.x - p.x, oz = u.v.z - p.z, al = ox * fx + oz * fz - u.v.len * 0.45, la = -ox * fz + oz * fx; if (al > 0.5 && al < 55 && al < o.x && Math.abs(la) < 2 + al * 0.35) o.set(al, la, Math.abs(u.fx * fx + u.fz * fz) > 0.7 ? u.w : u.v.len / 2, u.h - H); }
     }
+    let vl = 0; if (!ctx.q.roadRefl && ctx.weather.wet > 0.02 && G.uLamp.value > 0.1) { // tier low: the lamps the wet road mirrors analytically, nearest first
+      items.sort((a, b) => a.d - b.d); for (const { v, fx, fz, d, ahead } of items) { if (v.hero || ahead < 1 || d > 170 || vl >= MAX_VL) continue; const tail = fx * (v.x - cam.position.x) + fz * (v.z - cam.position.z) > 0, L = v.len * (tail ? -0.48 : 0.48); G.uVL.value[vl++].set(v.x + fx * L, v.y + 0.7, v.z + fz * L, G.uLamp.value * (tail ? (v.brake ? -60 : -22) : 160)); } }
+    G.uVLN.value = vl;
     let c = 0; if (ctx.on('carShadow')) for (const { v, w, h, slope, d } of items) { if (c >= N || d > 260) continue; A[0].setXYZW(c, v.x, v.y, v.z, v.h); A[1].setXYZW(c, w, v.len / 2, h, slope); A[2].setXYZW(c, night || v.brake ? (v.brake ? 16 : 6) * Math.max(0.2, G.uLamp.value) : 0, v.hero ? 1 : 0, 0, 0); c++; }
     g.instanceCount = c; mesh.visible = c > 0; for (const a of A) a.needsUpdate = true;
   } };

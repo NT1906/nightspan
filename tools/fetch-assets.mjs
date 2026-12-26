@@ -1,10 +1,11 @@
-// Downloads the openly licensed assets (Poly Haven = CC0, CarConcept = CC-BY 4.0; see CREDITS.md).
+// Downloads the openly licensed assets (Poly Haven = CC0, CarConcept = CC-BY 4.0; see CREDITS.md) into assets-src/.
+// The game does not use them directly: run tools/optimize-assets.mjs afterwards.
 //   node tools/fetch-assets.mjs                      fetch everything missing
 //   node tools/fetch-assets.mjs tex <polyhaven_id> [1k|2k]   add one texture set (diff, nor_gl, arm)
 //   node tools/fetch-assets.mjs sky <polyhaven_id> [1k|2k|4k]
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
-const ROOT = path.resolve(import.meta.dirname, '../public/assets');
+const ROOT = path.resolve(import.meta.dirname, '../assets-src');
 const TEX = { asphalt_02: '2k', asphalt_track: '2k', concrete_pavement: '1k', concrete_floor_02: '1k', brushed_concrete: '1k', brick_wall_006: '1k', brick_wall_10: '1k', metal_plate: '1k', rock_path: '1k', leafy_grass: '1k', bark_platanus: '1k' };
 const SKY = { qwantani_dusk_2_puresky: '2k', qwantani_night_puresky: '1k', kloofendal_48d_partly_cloudy_puresky: '2k', belfast_sunset_puresky: '2k', kloofendal_overcast_puresky: '1k' };
 const UA = { headers: { 'User-Agent': 'asset-fetch/1.0' } };

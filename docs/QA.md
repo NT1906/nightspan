@@ -1,6 +1,20 @@
 # Visual QA
 
-## Final status
+## Status, 26 December 2026
+
+Fixed since the first release: tyres outside the bodywork, dark car flank at dusk, flat daylight, damp-looking wet roads on low quality, simple shop interiors, street furniture without collision, prop pop-in, black lawns and bridge anchorages at night, the pause on the first switch to daytime.
+
+Still open:
+- East-west streets stay fully shaded by day; land past the west railing and behind the headland is a flat, pale plane.
+- AI drivers and traffic pass through light street furniture; rivals can lose time in dense traffic and ignore red lights.
+- Pedestrians have no collision. A square hit on a lamp post stops the car dead.
+- Replays do not rewind smoke, skid marks or knocked-over objects. Saving a photo can take several seconds.
+- Sound has only been checked numerically. Difficulty, medals and the economy were tuned with scripted drivers.
+- Not tested: a real gamepad, Safari, Firefox, Windows, more than two players in a room.
+
+Frame time (production build, high, 1600x900, M1): bridge_hero 13.4 ms, street_night 14.8, downtown_day_high 13.6. Live median / p95: free drive 10.3 / 16.5, race 15.6 / 17.8, pursuit 12.4 / 14.1.
+
+## Status at the first release
 
 Reviewed on the finished build from all 14 cameras and a live two-player session. No browser errors. Most findings below are fixed. Still open:
 

@@ -22,8 +22,9 @@ void main(){
   bool br = abs(p.z) < 900.0; float ax = br ? 0.0 : floor(p.x / 120.0 + 0.5) * 120.0, hw = br || ax == 0.0 ? ${B.halfWidth.toFixed(1)} : 9.0, sz = p.z < 0.0 ? floor((p.z + 930.0) / 100.0 + 0.5) * 100.0 - 930.0 : floor((p.z - 930.0) / 100.0 + 0.5) * 100.0 + 930.0;
   bool road = abs(p.x - ax) < hw || (!br && abs(p.z - sz) < 9.0); p.y = wxRoadY(p.z) + (road ? 0.0 : 0.15) + 0.004;
   vec3 v = p - cameraPosition; float d = length(v), S = (0.016 + 0.026 * aR.z) * (0.45 + 0.9 * sqrt(f)); if ((br && abs(p.x) > 16.0) || dot(v, uFwd) < 0.4 || wxInCar(p) || cameraPosition.y > p.y + 9.0) { gl_Position = WX_CULL; return; }
-  float px = uPx * d; vQ = position.xy; vF = f; p += VR * position.x * max(S, px) + vec3(0.0, 1.0, 0.0) * position.y * max(S * 1.5, px);
-  float a = smoothstep(0.7, 1.8, d) * (1.0 - smoothstep(12.0, 22.0, d)) * (1.0 - f); vC = vec4((wxLight(p, v / d) * 0.5) * a, a * 0.25); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  float px = uPx * d; vQ = position.xy; vF = f; float cv = length(uCamV.xz), fast = smoothstep(12.0, 40.0, cv); vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(uCamV.x, 0.0, uCamV.z) / max(cv, 0.1), 0.8 * fast); // at speed a splash is on screen as a short smear along the road, not as a crown
+  p += VR * position.x * max(S * (1.0 - 0.5 * fast), px) + up * position.y * max(S * 1.5 + 0.006 * cv * fast, px);
+  float a = smoothstep(0.7, 1.8, d) * (1.0 - smoothstep(12.0, 22.0, d)) * (1.0 - f) * (1.0 - 0.55 * fast); vC = vec4((wxLight(p, v / d) * 0.5) * a, a * 0.25); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const SPL_F = /* glsl */ `varying vec2 vQ; varying vec4 vC; varying float vF;
 float bd(vec2 c, float r){ vec2 q = (vQ - c) / r; return exp(-dot(q, q) * 2.5); }

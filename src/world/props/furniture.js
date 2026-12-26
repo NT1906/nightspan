@@ -1,5 +1,5 @@
 // Street furniture models. Local frame: origin on the pavement, +z faces the carriageway, x runs along the kerb.
-import * as THREE from 'three'; import { Kit } from './kit.js'; import { RECT, STEP } from './atlas.js'; import { rng } from '../../../shared/layout.js';
+import * as THREE from 'three'; import { Kit, distant } from './kit.js'; import { RECT, STEP } from './atlas.js'; import { rng } from '../../../shared/layout.js';
 const PI = Math.PI, R = (n, i = 0) => { const q = RECT[n]; return [q[0] + i * (STEP[n] || 0), q[1], q[2] + i * (STEP[n] || 0), q[3]]; }, K = () => new Kit();
 const arch = (d, h, n = 8) => { const r = d / 2, p = [[-r, 0]]; for (let i = 0; i <= n; i++) { const a = PI - (i / n) * PI; p.push([r * Math.cos(a), h - r + r * Math.sin(a)]); } p.push([r, 0]); return p; };
 const M = {
@@ -51,9 +51,11 @@ const T = { // [max distance, casts shadow, mirrored, height]
   hydrant: [75], bin: [85], bench: [90], bollard: [80], mailbox: [100, 1], newsbox: [95], sign: [110], meter: [80], cabinet: [120, 1], cafe: [70], parasol: [140, 1], planter: [110], rack: [70], bike: [60], cone: [90], barrier: [110], aframe: [70], bags: [80], standpipe: [50], grate: [45], vent: [50],
   shelter: [260, 1, 1], totem: [320, 1, 1], kiosk: [240, 1, 1], cart: [150, 1], shed: [260, 1, 1, 5], hoard: [220, 0, 1], banner: [190, 0, 0, 7], parklamp: [260, 0, 1], quaylamp: [420, 0, 1, 6], uplight: [90], pit: [260, 1, 1],
 };
-export const NVAR = { poster: 8, banner: 16, sign: 2, hoard: 8 };
-export function registerFurniture(F, mat) {
-  for (const [n, [max, cast, mir, high]] of Object.entries(T)) F.type(n, [{ geo: M[n]().build(), mat, max, cast: !!cast, reflect: !!mir }], { feature: 'furniture', radius: n === 'pit' ? 5 : 2, high: high || 3 });
+export { NVAR } from './place.js';
+// Every item has a near model and, from three quarters of its range on, a distant one that reaches 30% further and dissolves, so nothing pops into view.
+export const fading = (g, mat, soft, max, o) => [{ geo: g, mat, max: max * 0.75, ...o }, { geo: distant(g), mat: soft, max: Math.round(max * 1.3), ...o }];
+export function registerFurniture(F, mat, soft) {
+  for (const [n, [max, cast, mir, high]] of Object.entries(T)) F.type(n, fading(M[n]().build(), mat, soft, max, { cast: !!cast, reflect: !!mir }), { feature: 'furniture', fade: true, radius: n === 'pit' ? 5 : 2, high: high || 3 });
   F.type('rail', [{ geo: M.rail().build(), mat, max: 60 }, { geo: M.railFar().build(), mat, max: 420 }], { feature: 'furniture', radius: 2, high: 2 });
   const g = new Kit().mat(0xffffff, 0.05).box(2, 1.7, 0.012, -1, 0.35, -0.6).box(2, 1.7, 0.012, 1, 0.35, -0.6).box(0.012, 1.7, 1.05, 2, 0.35, 0).build(), gm = new THREE.MeshStandardMaterial({ color: 0x8fa3a3, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false }); return [g, gm];
 }

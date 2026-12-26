@@ -13,6 +13,16 @@ export default function create(ctx) {
   const byZ = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id; let zs = false;
   ctx.pipeline = {
     get target() { return rt; }, get scale() { return scale; }, setScale(k) { scale = k; build(); }, resize: build, warm() { motion.warm(); },
+    // Behind the loading screen: draw every object once in the view and in both mirrors, whatever its distance, count or visibility. The driver builds a shader's final form at its
+    // first draw into each kind of target; without this the first van nearby or the first wet street by day stopped the game for 0.2-0.5 s. Call it once with the sun and once without.
+    warmDraws() {
+      for (const p of renderer.info.programs) p.getUniforms(); // waits for the ones still linking
+      const undo = [], set = (o, k, v) => { if (o[k] === v) return; const own = Object.hasOwn(o, k), was = o[k]; o[k] = v; undo.push(() => { if (own) o[k] = was; else delete o[k]; }); }, lit = new Set(); scene.traverse((o) => { if (o.isLight) for (let p = o; p; p = p.parent) lit.add(p); });
+      scene.traverse((o) => { if (!lit.has(o)) set(o, 'visible', true); if (!(o.isMesh || o.isPoints || o.isLine)) return; const g = o.geometry; set(o, 'frustumCulled', false); if (g.isInstancedBufferGeometry && !g.instanceCount) set(g, 'instanceCount', 1); if (g.drawRange.count === 0) set(g.drawRange, 'count', 3);
+        if (o.isInstancedMesh) { const f = o.onBeforeRender, h = o.onBeforeShadow; set(o, 'count', o.count || 1); set(o, 'onBeforeRender', (...a) => { f.apply(o, a); o.count ||= 1; }); set(o, 'onBeforeShadow', (...a) => { h.apply(o, a); o.count ||= 1; }); } });
+      const eye = camera.clone(), R = ctx.reflections, draw1 = (target, cam) => { renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam); };
+      try { renderer.shadowMap.autoUpdate = true; draw1(rt, camera); renderer.shadowMap.autoUpdate = false; for (const o of ctx.noReflect) set(o, 'visible', false); for (const m of R ? [R.road, R.water] : []) { eye.layers.mask = m.cam.layers.mask; draw1(m.scene, eye); } } finally { while (undo.length) undo.pop()(); renderer.setRenderTarget(null); }
+    },
     render(dt = 1 / 60) {
       if (ctx.bench) { const k = ctx.on('res') ? 1 : 0.5, m = !ctx.on('msaa') ? 0 : ctx.on('msaa2') ? 0.5 : 4, d = ctx.on('depth'); if (k !== half || m !== ms || d !== dres) { half = k; ms = m; dres = d; build(); } } // profiling switches: --ab res (quarter of the pixels), msaa, msaa2 (4x instead of 2x), depth (no depth resolve, AO or motion blur), shadows (frozen shadow map), scene (empty view)
       if (zs !== ctx.on('matSort')) { zs = !zs; renderer.setOpaqueSort(zs ? null : byZ); }

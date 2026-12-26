@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { G, MAX_HL } from './globals.js'; import { FOG_GLSL } from './fog.js'; export { FOG_GLSL };
 import { BRIDGE, DOWNTOWN, HEADLAND, STREET_LAMP } from '../../shared/layout.js';
 const f = (n) => Number(n).toFixed(4);
+// Vehicle lamps for the mirror-free wet road (tier low): xyz = middle of the lamp pair, w = brightness (+ head lamps, - tail lamps). Filled by headlights.js.
+export const MAX_VL = 6; G.uVL ||= { value: Array.from({ length: MAX_VL }, () => new THREE.Vector4()) }; G.uVLN ||= { value: 0 };
 
 // ---- street lamps ----
 // Peak intensity; colour and brightness vary per lamp. Keep lampTint() and frLampCol() identical so lamp heads (props) match the light they cast.
@@ -37,11 +39,11 @@ if (abs(${p}.z) > 885.0 && ${p}.y < ${f(4.15 + STREET_LAMP.h)}) {
   bool dn = ${p}.z < 0.0; float gx0 = dn ? ${f(DOWNTOWN.xs[0])} : ${f(HEADLAND.xs[0])}, gx1 = dn ? ${f(DOWNTOWN.xs.at(-1))} : ${f(HEADLAND.xs.at(-1))};
   float zl = dn ? ${f(Math.min(DOWNTOWN.zs[0], DOWNTOWN.zs.at(-1)))} : ${f(Math.min(HEADLAND.zs[0], HEADLAND.zs.at(-1)))}, zh = dn ? ${f(Math.max(DOWNTOWN.zs[0], DOWNTOWN.zs.at(-1)))} : ${f(Math.max(HEADLAND.zs[0], HEADLAND.zs.at(-1)))}, y = ${f(4.15 + STREET_LAMP.h)};
   float ax = clamp(floor((${p}.x - gx0) / 120.0 + 0.5) * 120.0 + gx0, gx0, gx1), hw = abs(ax) < 1.0 ? 12.4 : 8.2;
-  if (abs(${p}.x - ax) < 30.0) { float as = ${f(STREET_LAMP.aveSpacing)}, k0 = floor((${p}.z - zl) / as - 0.5);
-    for (int i = 0; i < 2; i++) { float z = zl + (k0 + float(i) + 0.5) * as; if (z > zl && z < zh) { ${fn}(vec3(ax - hw, y, z), LAMP_CITY); ${fn}(vec3(ax + hw, y, z), LAMP_CITY); } } }
+  if (abs(${p}.x - ax) < 30.0) { float as = ${f(STREET_LAMP.aveSpacing)}, k0 = floor((${p}.z - zl) / as - 0.5), ea = smoothstep(30.0, 23.0, abs(${p}.x - ax)); // fades out before the search stops: no cut across the road
+    for (int i = 0; i < 2; i++) { float z = zl + (k0 + float(i) + 0.5) * as; if (z > zl && z < zh) { ${fn}(vec3(ax - hw, y, z), LAMP_CITY * ea); ${fn}(vec3(ax + hw, y, z), LAMP_CITY * ea); } } }
   float sz = clamp(floor((${p}.z - zl) / 100.0 + 0.5) * 100.0 + zl, zl, zh);
-  if (abs(${p}.z - sz) < 30.0) { float j0 = floor((${p}.x - gx0) / 30.0 - 0.5);
-    for (int i = 0; i < 2; i++) { float x = gx0 + (j0 + float(i) + 0.5) * 30.0; if (x > gx0 && x < gx1) { ${fn}(vec3(x, y, sz - 8.2), LAMP_CITY); ${fn}(vec3(x, y, sz + 8.2), LAMP_CITY); } } }
+  if (abs(${p}.z - sz) < 30.0) { float j0 = floor((${p}.x - gx0) / 30.0 - 0.5), es = smoothstep(30.0, 23.0, abs(${p}.z - sz));
+    for (int i = 0; i < 2; i++) { float x = gx0 + (j0 + float(i) + 0.5) * 30.0; if (x > gx0 && x < gx1) { ${fn}(vec3(x, y, sz - 8.2), LAMP_CITY * es); ${fn}(vec3(x, y, sz + 8.2), LAMP_CITY * es); } } }
 }`;
 // Lamps and beams accumulate in world space: diffuse irradiance (frE) and one cheap specular lobe (GGX * Kelemen visibility, no square roots or matrix work per light); material terms are applied once in LIGHT_END.
 // Clear-coated paint keeps three's full RE_Direct.

@@ -1,0 +1,14 @@
+/* Photo mode and replay */
+.studio>:not(.studio-ui){visibility:hidden!important}
+#ui .studio-ui{inset:0;z-index:30}.studio-ui .pad{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}.studio-ui .pad:active{cursor:grabbing}
+.studio-ui section{position:absolute;pointer-events:auto;background:#05070ad9;box-shadow:0 0 0 1px #ffffff1f;font-size:14px;text-shadow:none}
+.photo section{right:32px;bottom:32px;width:300px;box-sizing:border-box;padding:18px 20px;border-radius:8px}.photo.bare section{display:none}
+.studio-ui h2{margin:0 0 12px;font:600 24px/1.1 var(--sign,system-ui)}
+.photo label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;margin:0 0 10px}.photo output{color:var(--soft,#b3bfca);font-variant-numeric:tabular-nums}.photo label input{grid-column:1/-1}
+.studio-ui input[type=range]{width:100%;margin:0;height:18px;accent-color:var(--amber,#ffb454)}
+.studio-ui select,.studio-ui button{font:inherit;color:inherit;background:#e8edf21a;border:0;border-radius:4px;padding:6px 10px;cursor:pointer}.studio-ui option{color:#111}
+.studio-ui button:hover,.studio-ui select:hover{background:#e8edf233}.studio-ui button.main{background:var(--text,#eef2f6);color:#05070a;font-weight:600}
+.studio-ui :focus-visible{outline:2px solid var(--amber,#ffb454);outline-offset:2px}
+.photo p{display:flex;gap:8px;margin:14px 0 12px}.photo p button{padding:7px 10px;white-space:nowrap}.studio-ui small{display:block;color:var(--soft,#b3bfca);font-size:12px;line-height:2}.photo .note{min-height:24px;color:var(--text,#eef2f6)}
+.replay section{left:50%;bottom:28px;transform:translateX(-50%);width:min(720px,calc(100vw - 64px));box-sizing:border-box;padding:12px 18px;border-radius:8px}
+.replay .bar{display:flex;align-items:center;gap:10px}.replay .bar button{min-width:64px;white-space:nowrap}.replay output{min-width:92px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.replay small{margin-top:4px;text-align:center}.replay.idle section{opacity:0;pointer-events:none}.replay section{transition:opacity .4s}

@@ -18,7 +18,9 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
   float gut = hw - aa, off = 1. - inter;
   // ---- resurfacing sections: each picks its own asphalt, tone and damage
   float SL = br ? 60. : 41., sk = al / SL + h12(vec2(id, 3.)), si = floor(sk); vec3 sh = h32(vec2(si + sd * .25 * step(.6, h12(vec2(si, id + 9.))), id)); if (inter > .5) sh = h32(vec2(floor(P.x / 60.), floor(P.y / 50.)) + 3.7);
-  float seam = min(fract(sk), 1. - fract(sk)) * SL, layer = br ? step(.72, sh.x) : step(.35, sh.x), age = br ? .25 + .35 * sh.y : sh.y;
+  float seam = min(fract(sk), 1. - fract(sk)) * SL, layer = br ? step(.72, sh.x) : step(.35, sh.x), age = sh.y, sb = si + (fract(sk) < .5 ? -1. : 1.);
+  if (inter < .5) { float so = h32(vec2(sb + sd * .25 * step(.6, h12(vec2(sb, id + 9.))), id)).y; age = mix(age, so, .46 * smoothstep(9., 0., seam * (.55 + 1.1 * n3.g + .9 * n2.g))); } // traffic drags dust and rubber over a joint: the tones run into each other instead of stepping within one pixel
+  if (br) age = .25 + .35 * age;
   vec4 A = aggr(P, layer, n2.g, gx, gy); float lodf = smoothstep(.0012, .009, fm), ht = A.b + (n4.r - .5) * .16;
   alb = vec3(1.02, 1., .97) * mix(.056, br ? .085 : .16, age) * mix(vec3(1.), vec3(1.09, 1.02, .9), n1.b * age) * max(1. + 1.25 * (A.a - 1.), .12) * (1. + .9 * (n1.r - .5)) * (1. + .5 * (n2.r - .5)) * (1. + .3 * (n3.r - .5)) * (1. + .32 * (n4.g - .5));
   vec2 dn2 = A.rg * mix(.8, 1.1, layer); float rough = .93 - .1 * (1. - age);
@@ -31,12 +33,12 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
   float bump = 0., tar = 0., ck = 0.;
   if (rdFx.y > .5) { vec2 o = floor(h32(vec2(si, id + 2.)).xy * vec2(4., 64.)) / vec2(4., 64.); vec2 u = vec2((ac + 13.6 - 1.4) / 13.6, al / 27.2) + o; vec4 dm = textureGrad(uDmg, u, vec2(gA.x / 13.6, gL.x / 27.2), vec2(gA.y / 13.6, gL.y / 27.2));
     float sharp = mix(.22, .5, lodf), dmg = smoothstep(.2, .8, (br ? .3 : .15 + .85 * sh.z) + (n2.a - .5) * .9); ck = smoothstep(.6 - sharp, .6 + sharp, dm.r + (ht - .5) * .6) * dmg; float tk = smoothstep(.38, .62, n1.a + (sh.x - .5) * .5 + (br ? -.02 : .04)); tar = smoothstep(.5 - sharp * .7, .5 + sharp * .7, dm.g + (ht - .5) * .35 + (n3.a - .5) * .25) * tk;
-    float drip = dm.b * smoothstep(-.1, .1, ht - .2) * (.35 + .65 * stopz + .3 * oil); alb *= (1. - .78 * ck) * (1. - .6 * drip); rough = mix(rough, .5, drip * .6); }
+    float drip = dm.b * smoothstep(-.1, .1, ht - .2) * (.35 + .65 * stopz + .3 * oil); alb *= (1. - .78 * ck) * (1. - .6 * drip); rough = mix(rough, .62, drip * .6); }
   // ---- utility cuts
   { float cl = br ? 47. : 15., ci = floor(al / cl); vec3 r = h32(vec2(ci * 1.7 + sd * 31., id + 13.)); if (r.x < (br ? .22 : .5) && off > .5) { vec3 r2 = h32(vec2(ci + sd * 5., id + 71.)); vec2 hs = vec2(.35 + r2.x * 1.1, .4 + r2.y * r2.y * 4.), c = vec2(1.6 + hs.x + r.y * (hw - 4.4 - 2. * hs.x), (ci + .5) * cl + (r.z - .5) * (cl - 9.)), q = abs(vec2(aa, al) - c) - hs; float s = max(q.x, q.y) + (n3.b - .5) * .05, w = max(wA, wL);
       float in_ = clamp(.5 - s / w, 0., 1.); alb = mix(alb, alb * (r2.z < .6 ? .5 : 1.3) + (r2.z < .6 ? .006 : 0.), in_ * .8); rough = mix(rough, .86, in_); ck *= 1. - in_; tar = max(tar * (1. - in_), bar(s, .035, w) * smoothstep(.25, .45, n3.g + .1) * .9); bump -= in_ * .15 * (r.z - .3); } }
   tar = max(tar, bar(seam, .022, wL) * off * smoothstep(.35, .5, n3.a + .05)); if (aa > 1. && !br) tar = max(tar, 0.);
-  alb = mix(alb, vec3(.014, .0145, .016), tar * .92); rough = mix(rough, .42, tar); dn2 *= 1. - .8 * tar;
+  alb = mix(alb, vec3(.014, .0145, .016), tar * .92); rough = mix(rough, mix(.68, .44, smoothstep(.5, 1., uLamp)), tar); dn2 *= 1. - .8 * tar; // weathered tar: below .6 a low sun flares on every seam; under lamps it may shine
   // ---- ironwork, joints
   float metal = 0.; vec2 mN = vec2(0.); float hole = 0., solid = 0.; vec3 mc = vec3(.09, .08, .07);
   if (br) {
@@ -90,4 +92,4 @@ export function carriagewayGeometry() { // one indexed sheet: the street lattice
   let p = null; for (let z = -900; z <= 900; z += 5) { const s = (deckY(z + 0.5) - deckY(z - 0.5)), l = Math.hypot(1, s), r = [v(-BRIDGE.halfWidth, deckY(z), z, 1 / l, -s / l), v(BRIDGE.halfWidth, deckY(z), z, 1 / l, -s / l)]; if (p) quad(p[0], p[1], r[0], r[1]); p = r; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
-export const carriagewayMaterial = (shared) => wetPatch(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 1 }), shared, { taps: 9, defs: DEFS, color: 'vec3 rdEmi = vec3(0.); frRoad(diffuseColor.rgb, rdEmi);', emissive: 'totalEmissiveRadiance += rdEmi;' });
+export const carriagewayMaterial = (shared, low) => wetPatch(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 1 }), shared, { low, taps: 7, defs: DEFS, color: 'vec3 rdEmi = vec3(0.); frRoad(diffuseColor.rgb, rdEmi);', emissive: 'totalEmissiveRadiance += rdEmi;' });

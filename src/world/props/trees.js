@@ -1,6 +1,6 @@
 // Procedural urban trees. A branching skeleton carries clumps of leaf cards; three LODs share the skeleton so silhouettes match.
 // The leaf sheet (canvas -> bled DataTexture) holds: twig A | twig B / clump | bark, so a whole tree is one draw call.
-import * as THREE from 'three'; import { patch } from '../../render/materials.js'; import { rng } from '../../../shared/layout.js'; import { LAMP_VDEFS, lampVert } from './material.js';
+import * as THREE from 'three'; import { patch } from '../../render/materials.js'; import { rng } from '../../../shared/layout.js'; import { LAMP_VDEFS, lampVert } from './material.js'; import { SPECIES } from './species.js';
 const V = THREE.Vector3, UP = new V(0, 1, 0);
 function leafSheet(ctx) {
   const S = 1024, H = S / 2, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true }), r = rng(41);
@@ -13,13 +13,8 @@ function leafSheet(ctx) {
   const t = new THREE.DataTexture(new Uint8Array(S * S * 4), S, S, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.flipY = false;
   const bake = () => { const d = g.getImageData(0, 0, S, S).data, o = t.image.data; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4, j = ((S - 1 - y) * S + x) * 4, a = d[i + 3], bark = x >= H && y >= H, m = a / 255; o[j] = d[i] * m + 52 * (1 - m); o[j + 1] = d[i + 1] * m + 66 * (1 - m); o[j + 2] = d[i + 2] * m + 30 * (1 - m); o[j + 3] = bark ? 255 : a; } t.needsUpdate = true; };
   g.fillStyle = '#5b5348'; g.fillRect(H, H, H, H); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '20,16,12' : '150,140,120'},.18)`; g.fillRect(H + r() * H, H + r() * H, 3 + 5 * r(), 20 + 50 * r()); } bake();
-  const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, im.width, im.height, H, H, H, H); bake(); }; im.src = '/assets/tex/bark_platanus_diff.jpg'; return t;
+  const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, im.width, im.height, H, H, H, H); bake(); }; im.src = '/assets/opt/tex/bark_platanus_diff.webp'; return t;
 }
-// species: trunk height, crown half-width / height, leaf tile, clump count
-export const SPECIES = [
-  { n: 'plane', trunk: 3.6, H: 10.2, R: 2.9, tile: 0, clumps: 58, card: 0.92, rad: 0.17, up: 0.55, dens: 1 }, { n: 'plane2', trunk: 3.3, H: 9, R: 2.7, tile: 0, clumps: 52, card: 0.88, rad: 0.15, up: 0.7, dens: 0.9 },
-  { n: 'locust', trunk: 3.5, H: 9.4, R: 3.1, tile: 1, clumps: 48, card: 0.95, rad: 0.13, up: 0.35, dens: 0.75 }, { n: 'pear', trunk: 2.8, H: 8.6, R: 2.0, tile: 0, clumps: 50, card: 0.72, rad: 0.12, up: 1.1, dens: 1.1 },
-  { n: 'park', trunk: 3.0, H: 13.5, R: 4.6, tile: 0, clumps: 84, card: 1.15, rad: 0.27, up: 0.5, dens: 1 }, { n: 'young', trunk: 2.3, H: 5.6, R: 1.35, tile: 1, clumps: 22, card: 0.62, rad: 0.055, up: 0.9, dens: 0.8 }];
 function skeleton(sp, seed) {
   const r = rng(seed * 7717 + 13), br = [], tips = [], cy = (sp.trunk + sp.H) / 2, ry = (sp.H - sp.trunk) / 2 + 0.3;
   const inside = (p) => { const q = (p.y - cy) / ry, w = sp.R * (p.y > cy ? Math.sqrt(Math.max(0, 1 - q * q)) : 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - q * q))); return Math.hypot(p.x, p.z) < w && p.y < sp.H; };
@@ -53,7 +48,7 @@ export function registerTrees(F, ctx) {
     vert: /* glsl */ `vT = aT; { vec3 tn = vec3(floor(iA.x / 65536.0), mod(floor(iA.x / 256.0), 256.0), mod(iA.x, 256.0)) / 255.0; vTint = mix(vec3(1.0), tn * tn * 2.4, aT.y); vec3 bw = instanceMatrix[3].xyz; float gst = 0.55 + 0.45 * sin(uTime * 0.7 + bw.x * 0.05 + bw.z * 0.04), h2 = max(0.0, position.y - 2.0) * 0.1, st = 1.0 + uRain;
       vec3 sw = vec3(sin(uTime * 1.3 + bw.x) + 0.4 * sin(uTime * 2.9 + bw.z), 0.0, cos(uTime * 1.1 + bw.z)) * 0.035 * h2 * gst * st; sw += aT.y * vec3(sin(uTime * 5.0 + aT.z * 40.0), cos(uTime * 6.1 + aT.z * 60.0), sin(uTime * 4.3 + aT.z * 20.0)) * 0.012 * gst * st; transformed += sw; vFrW += sw; }` + (lod < 2 ? lampVert(0.55, 24) : ''),
     defs: 'varying vec3 vT; varying vec3 vTint;' + (lod < 2 ? 'varying vec3 vLL;' : ''), color: /* glsl */ `{ vec2 dt = fwidth(vMapUv) * 1024.0; float ml = max(0.0, 0.5 * log2(max(dot(dt, dt), 1e-6))); if (vT.y > 0.5) diffuseColor.a *= 1.0 + ml * 0.28; else diffuseColor.a = 1.0; diffuseColor.rgb *= vTint * vT.x * mix(1.0, 0.8, uWet); }`,
-    rough: 'roughnessFactor = mix(roughnessFactor, 0.45, uWet * 0.7);', normal: 'normal = normalize(vNormal); { vec3 vd = normalize(vViewPosition); normal = normalize(normal + vd * max(0.0, 0.4 - dot(normal, vd))); }',
+    rough: 'roughnessFactor = mix(roughnessFactor, 0.72, uWet * 0.7);', normal: 'normal = normalize(vNormal); { vec3 vd = normalize(vViewPosition); normal = normalize(normal + vd * max(0.0, 0.4 - dot(normal, vd))); }',
     emissive: (lod < 2 ? '{ float lm = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); totalEmissiveRadiance += mix(diffuseColor.rgb, lm * vec3(1.12, 1.0, 0.62), 0.6) * vLL; }' : '') + /* glsl */ `totalEmissiveRadiance += diffuseColor.rgb * (uLamp * vec3(1.0, 0.78, 0.62) * (0.10 + 0.5 * exp(-max(vFrW.y - 4.0, 0.0) * 0.13)) + vT.y * vec3(0.85, 0.95, 0.45) * uFogColor * 0.11);` });
   const mats = [mk(0), mk(1), mk(2)]; mats.forEach((m, i) => { m.alphaToCoverage = i < 2 && ctx.q.msaa > 0; });
   SPECIES.forEach((sp, i) => F.type(`tree${i}`, [0, 1, 2, 3].map((l) => ({ geo: buildTree(sp, i + 3, l), mat: mats[Math.min(l, 2)], max: [32, 105, 300, 1100][l], cast: l < 2, reflect: l < 2 })), { feature: 'trees', high: sp.H, radius: sp.R }));
@@ -61,4 +56,4 @@ export function registerTrees(F, ctx) {
 }
 function buildShrub(n, k) { const r = rng(77), pos = [], nor = [], uv = [], ao = [], idx = []; for (let i = 0; i < n; i++) { const x = (r() - 0.5) * 1.25, z = (r() - 0.5) * 0.55, y = 0.5 + 0.42 * r() * (1 - Math.abs(x) * 0.5), a = r() * 6.28, s = (0.34 + 0.2 * r()) * k, t = 0.5 * (r() - 0.5), o = pos.length / 3, q = new V(x * 0.8, y - 0.35, z * 1.6).normalize(), tl = r() < 0.5 ? 0 : 0.5; for (const [u, v] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { pos.push(x + Math.cos(a) * u * s + t * v * s, y + (v - 0.4) * s, z + Math.sin(a) * u * s + t * v * s); nor.push(q.x, q.y, q.z); uv.push(tl + 0.004 + 0.492 * (u + 0.5), 0.504 + 0.492 * v); ao.push(0.35 + 0.65 * Math.min(1, (y - 0.4) * 1.8 + 0.2 * v), 1, r()); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aT', new THREE.Float32BufferAttribute(ao, 3)); g.setIndex(idx); return g; }
-export const LEAF_TINTS = [0xa8a8a0, 0x9ca894, 0xb4ac8c, 0x98a08c, 0xb0b098, 0xc4a870, 0xa89c80];
+export { LEAF_TINTS } from './place.js';

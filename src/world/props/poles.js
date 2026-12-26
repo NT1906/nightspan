@@ -1,6 +1,5 @@
 // Street lamps (city + bridge), traffic signals driven by the live simulation, street-name blades.
-import * as THREE from 'three'; import { Kit } from './kit.js'; import { signalId } from './material.js'; import { RECT, nameUV } from './atlas.js';
-import { GRIDS, GROUND_Y, CURB, avenueHalf, STREET_HALF, BRIDGE, HEADLAND } from '../../../shared/layout.js'; import { signalNodes } from '../../../shared/traffic.js';
+import * as THREE from 'three'; import { Kit } from './kit.js'; import { fading } from './furniture.js'; import { RECT } from './atlas.js';
 const LED = 0xffd3a0;
 function cityLamp(lod) { // origin at the base, arm towards +x, lens centre at (1.6, 8.5)
   const k = new Kit(), s = lod ? 4 : 9; k.mat(0x565b5a, 0.5, 0.55, 0, 1);
@@ -46,22 +45,9 @@ function ped(lod) { // walk / don't walk box at 2.5 m facing -z, offset clear of
   for (const [i, code] of [[4, 13], [5, 14]]) { k.mat(0xffffff, 0.4, 0, code); k.panel(0.34, 0.34, -0.36, 2.52, -0.134 - (i === 4 ? 0.001 : 0), Math.PI, [S[0] + i * W, S[1], S[2] + i * W, S[3]]); } if (!lod) k.mat(0xd8a21a, 0.5, 0.1).box(0.1, 0.16, 0.07, 0, 1.05, -0.16, 0.015);
   return k.build();
 }
-export function registerPoles(F, mat, matSig) {
+export function registerPoles(F, mat, matSig, soft) {
   const T = (n, f, ds, o = {}) => F.type(n, ds.map((d, i) => ({ geo: f(i), mat: o.mat || mat, max: d, cast: i < (o.cast ?? 1), reflect: o.reflect !== false && i < 9 })), { feature: o.f || 'lamps', high: o.high || 9, radius: 2 });
   T('lampCity', cityLamp, [55, 170, 420, 1500]); T('lampBridge', bridgeLamp, [55, 200, 2600]);
-  T('mastA', (l) => mast(7.4, [3.4, 6.8], l), [60, 380], { mat: matSig, f: 'signals' }); T('mastB', (l) => mast(11.6, [4.2, 7.6, 11], l), [60, 420], { mat: matSig, f: 'signals' }); T('ped', ped, [45, 130], { mat: matSig, f: 'signals', cast: 0, reflect: false });
-  T('blade', () => { const k = new Kit(); k.mat(0xffffff, 0.45, 0.1, 0.4).panel(1.9, 0.24, 0, 0, -0.015, Math.PI, RECT.name).panel(1.9, 0.24, 0, 0, 0.015, 0, RECT.name); k.mat(0x777777, 0.5, 0.6).box(0.04, 0.12, 0.03, -0.7, 0.1, 0).box(0.04, 0.12, 0.03, 0.7, 0.1, 0); return k.build(); }, [170], { f: 'signals', cast: 0, high: 7, reflect: false });
-}
-export function placePoles(F, lamps, r) {
-  for (const p of lamps) F.add(p.bridge ? 'lampBridge' : 'lampCity', p.x, p.y, p.z, Math.atan2(-p.az, p.ax), { tint: [0xffffff, 0xe6e2da, 0xf2f6f6][(r() * 3) | 0] });
-  const D = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  for (const n of signalNodes) {
-    const g = n.z < 0 ? GRIDS[0] : GRIDS[1], hx = avenueHalf(n.x), i = Math.round((n.x - g.x0) / 120), j = Math.round(Math.abs(n.z - g.z0) / 100), nAve = g === HEADLAND ? 27 + i : 10 + i, nSt = g === HEADLAND ? 23 + j : j, y = GROUND_Y + CURB;
-    for (let d = 0; d < 4; d++) {
-      const id = signalId.get(`${n.k}|${d}`); if (id === undefined) continue; const [dx, dz] = D[d], rx = -dz, rz = dx, ns = d % 2 === 0, half = ns ? hx : STREET_HALF, cross = ns ? STREET_HALF : hx, th = Math.atan2(rz, -rx);
-      const px = n.x + dx * (cross + 1.1) + rx * (half + 0.9), pz = n.z + dz * (cross + 1.1) + rz * (half + 0.9), at = Math.abs(pz) < 900 + 1 ? 0 : y;
-      F.add(half > 10 ? 'mastB' : 'mastA', px, at || y, pz, th, { id }); const bl = half > 10 ? 1.9 : 1.75; F.add('blade', px - rx * bl, y + 6.02, pz - rz * bl, th, { u: nameUV(ns ? nSt : nAve)[0], v: nameUV(ns ? nSt : nAve)[1] });
-      F.add('ped', px, y, pz, th, { id }); F.add('ped', n.x + dx * (cross + 1.1) - rx * (half + 0.9), y, n.z + dz * (cross + 1.1) - rz * (half + 0.9), th, { id });
-    }
-  }
+  T('mastA', (l) => mast(7.4, [3.4, 6.8], l), [60, 380], { mat: matSig, f: 'signals' }); T('mastB', (l) => mast(11.6, [4.2, 7.6, 11], l), [60, 420], { mat: matSig, f: 'signals' }); F.type('ped', [{ geo: ped(0), mat: matSig, max: 45 }, { geo: ped(1), mat: soft, max: 165 }], { feature: 'signals', high: 9, radius: 2, fade: true });
+  F.type('blade', fading((() => { const k = new Kit(); k.mat(0xffffff, 0.45, 0.1, 0.4).panel(1.9, 0.24, 0, 0, -0.015, Math.PI, RECT.name).panel(1.9, 0.24, 0, 0, 0.015, 0, RECT.name); k.mat(0x777777, 0.5, 0.6).box(0.04, 0.12, 0.03, -0.7, 0.1, 0).box(0.04, 0.12, 0.03, 0.7, 0.1, 0); return k.build(); })(), mat, soft, 170), { feature: 'signals', high: 7, radius: 2, fade: true });
 }

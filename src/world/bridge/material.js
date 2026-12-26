@@ -50,6 +50,7 @@ export function structureMaterial(uN, uWash, bay, lite = false) { // lite: far m
         float vv = vE.w > 0.9 ? vE.y / vE.w : 0.0, y = vFrW.y - vv * vv * 3.0, e = 0.0; ${[[8, 0.5, 9], [21.5, 1.75, 13], [40, 0.95, 14], [91, 0.85, 14], [143, 0.95, 15]].map(([y0, i, f]) => `{ float t = y - ${y0.toFixed(1)}; e += ${i.toFixed(2)} * exp(-max(t, 0.0) / ${f.toFixed(1)}) * smoothstep(-5.0, 11.0, t); }`).join(' ')}
         vec2 o = normalize(wn.xz + 1e-4); vec3 l = normalize(vec3(o.x * 0.55, -1.0, o.y * 0.55)); float beam = vE.w > 0.9 ? 0.55 + 0.6 * exp(-pow(vE.y / vE.w, 2.0) * 2.2) : 0.8;
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.58, 0.29) * e * beam * max(dot(wn, l), 0.0) * 4.0 * lit; }
+      if (vM > 0.5 && vM < 1.5 && abs(vFrW.z) > 880.0) totalEmissiveRadiance += diffuseColor.rgb * uLamp * vec3(1.0, 0.72, 0.45) * 0.12 * exp(-max(vFrW.y - 4.0, 0.0) * 0.09); // street light reaching the anchorages
       if (vM > 3.5 && vM < 4.5) totalEmissiveRadiance += diffuseColor.rgb * 0.5 * uLamp; if (vM > 4.5 && vM < 5.5) totalEmissiveRadiance += vec3(1.0, 0.68, 0.36) * 9.0 * uLamp; }`,
     // Under the deck there is neither sky nor lamp light: the analytic lamps know nothing about occlusion.
     post: /* glsl */ `{ float dk = vFrW.y - bDeck(vFrW.z), un = smoothstep(-0.25, -1.4, dk) * step(abs(vFrW.z), 900.0) * smoothstep(20.0, 15.5, abs(vFrW.x)); gl_FragColor.rgb *= mix(1.0, mix(0.5, 0.13, smoothstep(14.9, 13.4, abs(vFrW.x))), un); }`,

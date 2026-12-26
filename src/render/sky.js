@@ -1,15 +1,16 @@
 // Sky, sun, environment map and time-of-day presets. ctx.setEnv(name) switches preset.
 // Each preset's HDRI is graded once on the GPU into (a) the visible sky (G.uSkyMap, drawn by a dome behind everything, with the same frFog haze as the world so the horizon always matches)
 // and (b) an environment map with the sun removed (the directional light supplies it), dark ground below the horizon and a band of city light.
-import * as THREE from 'three'; import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'; import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import * as THREE from 'three'; import { loadSkyTexture } from './post/hdr.js'; import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { G } from './globals.js'; import { FOG_GLSL, SKY_GLSL } from './materials.js';
 const D = Math.PI / 180, dir = (az, el) => [Math.sin(az * D) * Math.cos(el * D), Math.sin(el * D), -Math.cos(az * D) * Math.cos(el * D)]; // az: 0 = -z (downtown), 90 = +x, 180 = +z
 // hdrSun: azimuth atan2(z,x) of the sun in the file. az: where that sun (or its afterglow) goes. shift: raise the picture by n degrees. mix: 0 = HDRI colours, 1 = painted gradient modulated by the HDRI's clouds.
 // Colours are linear radiance; fog must be close to the sky just above the horizon.
+G.uStorm ||= { value: 0 }; // 0 clear .. 1 closed cloud, follows the weather
 export const PRESETS = {
-  day: { hdr: 'kloofendal_48d_partly_cloudy_puresky', hdrSun: 34.2, az: 155, shift: 0, sun: dir(155, 48), sunColor: 0xfff0dc, sunI: 8.6, lamp: 0, amb: 0.62, exposure: 1.75,
-    mix: 0, gain: 0.78, sat: 1.12, clampSky: 14, clampEnv: 2.2, ground: [0.22, 0.215, 0.2], city: [0, 0, 0], fog: [0.27, 0.36, 0.52], glow: [0, 0, 0], dens: 0.00008, bounce: [4.2, 3.9, 3.45] },
-  sunset: { hdr: 'belfast_sunset_puresky', hdrSun: 37.7, az: 184.5, shift: 6.5, sun: dir(184.5, 9), sunColor: 0xff8a45, sunI: 4.2, lamp: 0.35, exposure: 0.9,
+  day: { hdr: 'kloofendal_48d_partly_cloudy_puresky', hdrSun: 34.2, az: 172, shift: 0, sun: dir(172, 47), sunColor: 0xffedd2, sunI: 10, lamp: 0, amb: 0.8, exposure: 1.5, storm: 1, // the sun stands almost in line with the avenues: they get a sunlit side, a shaded side and long diagonal shadow edges
+    mix: 0, gain: 0.78, sat: 1.12, clampSky: 14, clampEnv: 2.2, ground: [0.22, 0.215, 0.2], city: [0, 0, 0], fog: [0.27, 0.36, 0.52], glow: [0, 0, 0], dens: 0.00008, bounce: [4.2, 4, 3.8] },
+  sunset: { hdr: 'belfast_sunset_puresky', hdrSun: 37.7, az: 184.5, shift: 6.5, sun: dir(184.5, 9), sunColor: 0xff8a45, sunI: 4.2, lamp: 0.35, exposure: 1, storm: 0.3,
     mix: 0, gain: 0.15, sat: 1.35, clampSky: 1.7, clampEnv: 1.3, ground: [0.03, 0.025, 0.028], city: [0.04, 0.025, 0.012], fog: [0.2, 0.12, 0.095], glow: [0.01, 0.006, 0.003], dens: 0.00022, bounce: [0.16, 0.1, 0.07] },
   dusk: { hdr: 'qwantani_dusk_2_puresky', hdrSun: 38.2, az: -34, shift: -3, sun: dir(-34, 12), sunColor: 0x7d9be0, sunI: 0, lamp: 1, amb: 1.6, exposure: 1.15,
     mix: 1, clouds: 0.62, zen: [0.0035, 0.018, 0.07], mid: [0.007, 0.044, 0.142], low: [0.03, 0.09, 0.195], warm: [0.5, 0.215, 0.085], warmH: 5,
@@ -41,7 +42,7 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`;
 export default function create(ctx) {
-  const { scene, renderer } = ctx, pm = new THREE.PMREMGenerator(renderer), cache = new Map(), loader = new HDRLoader();
+  const { scene, renderer } = ctx, pm = new THREE.PMREMGenerator(renderer), cache = new Map();
   // --- sun: light 0 = crisp map around the player; light 1 is black and only carries the wide map (read by patch()) ---
   const mk = (half, far, bias, nb) => { const l = new THREE.DirectionalLight(0xffffff, 0), c = l.shadow.camera; l.castShadow = true; c.left = c.bottom = -half; c.right = c.top = half; c.near = 1; c.far = far; l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; l.half = half; scene.add(l, l.target); return l; };
   const sun = mk(38, 900, -0.00012, 0.035), wide = mk(250, 1500, -0.0005, 0.25); ctx.sun = sun; ctx.sunWide = wide;
@@ -53,32 +54,35 @@ export default function create(ctx) {
   // --- visible sky ---
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: G,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * viewMatrix * vec4(cameraPosition + position * 1000., 1.); gl_Position = vec4(p.xy, p.w * .999999, p.w); }',
-    fragmentShader: `varying vec3 vD; uniform float uTime, uWet, uRain, uLamp;\n${FOG_GLSL}\n${SKY_GLSL}\nvoid main(){ vec3 d = normalize(vD); gl_FragColor = vec4(frFog(frSky(d), cameraPosition + d * 2800.), 1.); }` }));
+    fragmentShader: `varying vec3 vD; uniform float uTime, uWet, uRain, uLamp, uStorm;\n${FOG_GLSL}\n${SKY_GLSL}\nvoid main(){ vec3 d = normalize(vD), s = frSky(d); if (uStorm > 0.) { float l = dot(s, vec3(.2126, .7152, .0722)); s = mix(s, vec3(.93, 1., 1.08) * (.10 + .22 * l / (l + .5) + .05 * d.y), uStorm); } gl_FragColor = vec4(frFog(s, cameraPosition + d * 2800.), 1.); }` }));
   dome.name = 'sky'; dome.frustumCulled = false; dome.renderOrder = 1000; dome.matrixAutoUpdate = false; scene.add(dome); ctx.skyDome = dome;
   // --- grading ---
   const U = Object.fromEntries('tS tRow uYaw uShift uMix uClouds uGain uSat uClamp uAz uWarmH uEnv uDens uZen uMid uLow uWarm uGround uCity uFog'.split(' ').map((k) => [k, { value: null }]));
   const quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: U, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE }));
-  const rowMeans = (t) => { const { data, width: w, height: h } = t.image, n = 128, o = new Float32Array(n * 4), fh = THREE.DataUtils.fromHalfFloat; for (let i = 0; i < n; i++) { const y = Math.min(h - 1, Math.floor((1 - (i + 0.5) / n) * h)); let s = 0, c = 0; for (let x = 0; x < w; x += 8, c++) { const k = (y * w + x) * 4; s += Math.min(30, 0.2126 * fh(data[k]) + 0.7152 * fh(data[k + 1]) + 0.0722 * fh(data[k + 2])); } o[i * 4] = s / c; } const r = new THREE.DataTexture(o, 1, n, THREE.RGBAFormat, THREE.FloatType); r.needsUpdate = true; return r; };
   async function bake(p) {
-    const t = await loader.loadAsync(`/assets/sky/${p.hdr}.hdr`), row = rowMeans(t), W = t.image.width, V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), az = (p.az - 90) * D; t.wrapS = THREE.RepeatWrapping;
+    const { sky: t, row, width: W } = await loadSkyTexture(renderer, p.hdr), V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), az = (p.az - 90) * D;
     const vals = { tS: t, tRow: row, uYaw: (az - p.hdrSun * D) / (2 * Math.PI), uShift: p.shift, uMix: p.mix, uClouds: p.clouds || 0, uGain: p.gain, uSat: p.sat, uAz: az, uWarmH: p.warmH || 5, uDens: p.dens, uZen: V(p.zen), uMid: V(p.mid), uLow: V(p.low), uWarm: V(p.warm), uGround: V(p.ground), uCity: V(p.city), uFog: V(p.fog) }; for (const k in vals) U[k].value = vals[k];
     const old = renderer.getRenderTarget(), pass = (w, env, cl) => { const rt = new THREE.WebGLRenderTarget(w, w / 2, { type: THREE.HalfFloatType, depthBuffer: false }); rt.texture.mapping = THREE.EquirectangularReflectionMapping; rt.texture.wrapS = THREE.RepeatWrapping; U.uEnv.value = env; U.uClamp.value = cl; renderer.setRenderTarget(rt); quad.render(renderer); return rt; };
     const sky = pass(W, 0, p.clampSky), eq = pass(1024, 1, p.clampEnv); renderer.setRenderTarget(old); const env = pm.fromEquirectangular(eq.texture); eq.dispose(); t.dispose(); row.dispose();
     return { sky, env };
   }
   const prev = scene.onBeforeRender; scene.onBeforeRender = (r, s, cam, t) => { prev?.call(scene, r, s, cam, t); G.uLite.value = cam === ctx.camera ? 0 : 1; };
-  ctx.envKeep = 5; // main.js bakes this many presets behind the loading screen
   let want = '';
-  ctx.setEnv = async (name) => {
-    const n = PRESETS[name] ? name : 'dusk', p = PRESETS[n]; want = n; if (!cache.has(n)) cache.set(n, bake(p)); const c = await cache.get(n); if (want !== n) return;
-    for (const [k, v] of cache) if (k !== n && cache.size > 5) { cache.delete(k); v.then((o) => { o.sky.dispose(); o.env.dispose(); }); } // all five presets stay in memory (~100 MB) so changing the time of day never stalls
+  ctx.setEnv = async (name, standIn = false) => { // standIn: this preset's light with a sky that is already here (warm-up)
+    const n = PRESETS[name] ? name : 'dusk', p = PRESETS[n]; want = n; if (!cache.has(n) && !(standIn && cache.size)) { const b = bake(p); cache.set(n, b); b.catch(() => cache.delete(n)); /* a failed download may be tried again */ } const c = await (cache.get(n) || cache.values().next().value); if (want !== n) return;
+    for (const [k, v] of cache) if (k !== n && cache.size > 5) { cache.delete(k); v.then((o) => { o.sky.dispose(); o.env.dispose(); }); } // a preset stays in memory once it has been used (about 20 MB each)
     ctx.envName = name; ctx.preset = p; G.uSkyMap.value = c.sky.texture; scene.background = null; scene.environment = c.env.texture; scene.environmentIntensity = 1;
     G.uSunDir.value.set(...p.sun).normalize(); sun.color.set(p.sunColor); sun.intensity = p.sunI; wide.intensity = 0; G.uSunColor.value.set(p.sunColor).multiplyScalar(p.sunI); G.uSunOn.value = p.sunI > 0 ? 1 : 0; tick = 0;
     G.uLamp.value = p.lamp; G.uFogColor.value.setRGB(...p.fog); G.uFogGlow.value.setRGB(...p.glow); G.uBounce.value.set(...p.bounce); G.uAmbI.value = p.amb ?? 1; G.uAmbE.value = 3 * p.fog[1]; ctx.baseFog = p.dens; ctx.exposure = p.exposure;
   };
-  let tick = 0;
+  let tick = 0, stormy = false; const SUN = new THREE.Color(), GREY = new THREE.Color(0.2, 0.22, 0.245);
+  // Rain under a blue sky looks wrong: with p.storm the weather closes the clouds (grey sky, weak sun, more even light) without baking another preset.
+  function storm(p) {
+    const w = ctx.weather, s = p.storm ? p.storm * Math.min(1, Math.max(0, w.rain * 1.25 + Math.max(0, w.fog - 2) * 0.12)) : 0; G.uStorm.value = s; if (!s && !stormy) return; stormy = s > 0;
+    const k = 1 - 0.93 * s; sun.intensity = p.sunI * k; G.uSunColor.value.copy(SUN.set(p.sunColor)).multiplyScalar(p.sunI * k); G.uFogColor.value.setRGB(...p.fog).lerp(GREY, s); G.uBounce.value.set(...p.bounce).multiplyScalar(1 - 0.72 * s); G.uAmbI.value = (p.amb ?? 1) * (1 + 0.5 * s); ctx.exposure = p.exposure * (1 + 0.3 * s);
+  }
   return { update() {
-    const p = ctx.preset; if (!p) return; G.uLampI.value = ctx.on('lampLight') ? p.lampI ?? 1 : 0; const on = p.sunI > 0 && ctx.on('sunShadow'); G.uSunOn.value = p.sunI > 0 ? (on ? 2 : 1) : 0; if (!on) return;
+    const p = ctx.preset; if (!p) return; storm(p); G.uLampI.value = ctx.on('lampLight') ? p.lampI ?? 1 : 0; const on = p.sunI > 0 && ctx.on('sunShadow'); G.uSunOn.value = p.sunI > 0 ? (on ? 2 : 1) : 0; if (!on) return;
     ctx.camera.getWorldDirection(F); F.y = 0; F.normalize(); const near = P.copy(ctx.focus).distanceTo(ctx.camera.position) < 60; place(sun, near ? P.addScaledVector(F, 20) : P, 450);
     if (tick++ % 3 === 0 || ctx.cut) place(wide, P.set(ctx.camera.position.x, Math.min(ctx.camera.position.y, 40), ctx.camera.position.z).addScaledVector(F, near ? 130 : 200), 800);
   }, setQuality(q) { for (const l of [sun, wide]) { l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } tick = 0; } };

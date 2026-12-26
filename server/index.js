@@ -56,7 +56,7 @@ export async function startServer({ port = 8080, dev = false, root = ROOT } = {}
     if (gz) h['content-encoding'] = 'gzip'; else h['content-length'] = st.size; res.writeHead(200, h); if (req.method === 'HEAD') return void res.end();
     pipeline(...[createReadStream(f), gz && createGzip({ level: 5 }), res].filter(Boolean), () => {});
   });
-  if (dev) vite = await (await import('vite')).createServer({ root, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'spa', logLevel: 'warn' });
+  if (dev) vite = await (await import('vite')).createServer({ root, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'spa', logLevel: 'warn' });
   const game = attachGame(server, { ownsUpgrades: dev }); await new Promise((r, j) => { server.once('error', j); server.listen(port, r); });
   return { server, port: server.address().port, close: async () => { game.close(); server.closeAllConnections(); server.close(); await vite?.close(); } };
 }
