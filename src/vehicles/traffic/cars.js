@@ -1,5 +1,5 @@
 // Passenger cars and the van: spec tables plus one assembler. Lengths, widths and heights come from CAR_TYPES.
-import { SPLAY, Geo, Shell, MAT as M, curve, lerp, sstep, wheel } from './builder.js';
+import { SPLAY, Geo, Shell, MAT as M, curve, lerp, sstep, wheel } from './builder.js'; import * as THREE from 'three';
 const { abs, min, max } = Math;
 const SPECS = {
   sedan: {
@@ -39,6 +39,26 @@ const SPECS = {
     bp: -0.12, cp: 0.2, head: { y0: [0.68, 0.71], y1: [0.84, 0.99], x: 0.6, wrap: -2.2 }, tail: { y0: [0.85, 0.85], y1: [1.3, 1.3], x: 0.84, wrap: 2.62 }, grille: [0.5, 0.56, 0.8], plateR: 0.78,
   },
 };
+// The two procedural cars you can drive (shared/cars.js): a tiny electric city car and an armoured van.
+SPECS.city = {
+  two: true, // two doors and a black roof
+  R: 0.29, wz: [-0.96, 0.97], nf: 2.6, nr: 2.9, taper: 0.03, style: [5, 2], clad: true,
+  top: [[-1.55, 0.78], [-1.45, 0.85], [-1.25, 0.92], [-1.0, 0.965], [-0.6, 0.995], [0, 1.01], [1.55, 1.03]],
+  bottom: [[-1.55, 0.2], [-1.2, 0.18], [1.2, 0.19], [1.55, 0.24]],
+  zf: [[0.18, 0.09], [0.3, 0.02], [0.46, 0], [0.62, 0.012], [0.74, 0.045], [0.86, 0.11]], zr: [[0.2, 0.08], [0.34, 0.015], [0.5, 0], [0.7, 0.012], [0.95, 0.035], [1.05, 0.05]],
+  w: [[0.18, 0.93], [0.28, 0.965], [0.42, 0.975], [0.58, 0.972], [0.74, 0.99], [0.86, 1], [0.96, 0.985], [1.05, 0.96]],
+  gh: { yb: 0.93, yr: 1.5, crown: 0.06, r: 0.12, bow: 0.26, bowR: 0.2, zf: [[0.93, -1.2], [1.05, -1.06], [1.22, -0.84], [1.38, -0.6], [1.5, -0.36]], zr: [[0.93, 1.49], [1.12, 1.45], [1.3, 1.36], [1.42, 1.26], [1.5, 1.2]], w: [[0.93, 0.775], [1.05, 0.765], [1.2, 0.735], [1.35, 0.69], [1.5, 0.61]] },
+  bp: 0.42, cp: -0.02, head: { y0: [0.62, 0.64], y1: [0.78, 0.83], x: 0.47, wrap: -1.3 }, tail: { y0: [0.7, 0.7], y1: [0.88, 0.9], x: 0.46, wrap: 1.34, bar: true }, grille: [0.4, 0.45, 0.3], plateR: 0.56, spoiler: true,
+};
+SPECS.vault = {
+  R: 0.42, wz: [-1.95, 1.8], nf: 3.4, nr: 6, taper: 0.02, style: [8, 2], panel: true, clad: true, armour: true,
+  top: [[-3, 1.16], [-2.88, 1.25], [-2.6, 1.33], [-2.2, 1.39], [-1.8, 1.42], [3, 1.42]],
+  bottom: [[-3, 0.42], [-2.5, 0.38], [2.3, 0.4], [3, 0.48]],
+  zf: [[0.36, 0.1], [0.5, 0.02], [0.7, 0], [0.9, 0.02], [1.05, 0.05], [1.2, 0.12]], zr: [[0.4, 0.08], [0.55, 0.0], [0.8, 0], [0.86, 0.04], [1.45, 0.04]],
+  w: [[0.36, 0.95], [0.5, 0.975], [0.7, 0.985], [1.0, 1], [1.25, 0.995], [1.45, 0.985]], capR: 0.03,
+  gh: { yb: 1.33, yr: 2.42, crown: 0.05, r: 0.09, bow: 0.3, bowR: 0.1, nr: 6, zf: [[1.33, -2.42], [1.45, -2.3], [1.75, -1.98], [2.05, -1.68], [2.28, -1.46], [2.42, -1.28]], zr: [[1.33, 2.95], [1.8, 2.94], [2.3, 2.9], [2.42, 2.87]], w: [[1.33, 1.078], [1.65, 1.06], [2.05, 1.01], [2.42, 0.955]] },
+  bp: -0.75, cp: 0.2, head: { y0: [0.82, 0.84], y1: [1.0, 1.06], x: 0.62, wrap: -2.62 }, tail: { y0: [0.95, 0.95], y1: [1.35, 1.35], x: 0.9, wrap: 2.9 }, grille: [0.52, 0.72, 0.98], plateR: 0.72,
+};
 SPECS.taxi = { ...SPECS.sedan, taxi: true, style: [5, 1], chrome: false };
 export function carGeometry(name, T, hi) {
   const S = SPECS[name], L = T.len / 2, W = T.wid / 2, g = new Geo(), R = S.R, Ra = R + 0.045, zc0 = S.wz[0] - Ra - SPLAY - 0.005, zc1 = S.wz[1] + Ra + SPLAY + 0.005;
@@ -52,7 +72,7 @@ export function carGeometry(name, T, hi) {
   const st = hi ? [...lin(0, 1, 9), ...[...arch(S.wz[0], 10), ...lin(S.wz[0] + Ra + SPLAY, S.wz[1] - Ra - SPLAY, 6).slice(1, -1), ...arch(S.wz[1], 10)].map(tb), ...lin(2, 3, 9)] : [0, 0.45, 0.75, 1, ...[...arch(S.wz[0], 4), ...arch(S.wz[1], 4)].map(tb), 2.3, 2.6, 3];
   body.build(g, { st, rows: hi ? [0, 0.08, 0.24, 0.42, 0.6, 0.74, 0.87, 1] : [0, 0.4, 0.75, 1], round: hi ? [0.45, 0.82, 1] : [1], capN: hi ? 8 : 2, skipCap: (a, b) => a > gzf(top(a)) + 0.45 && b < gzr(top(b)) - 0.35, matAt: (a, b, j) => (S.clad && j < (hi ? 2 : 0) ? M.TRIM : M.PAINT) });
   const gst = hi ? [...lin(0, 1, 8), 1.12, 1.25, 1.5, 1.75, 1.88, ...lin(2, 3, 8)] : [0, 0.6, 1, 2, 2.5, 3];
-  gh.build(g, { st: gst, rows: hi ? [0, 0.25, 0.5, 0.75, 1] : [0, 1], round: hi ? [0.35, 0.65, 0.85, 1] : [0.8], capN: hi ? 8 : 2, mat: M.PAINT }); if (hi) body.wells(g, 0.4, 10); else body.wells(g, 0.25, 4);
+  gh.build(g, { st: gst, rows: hi ? [0, 0.25, 0.5, 0.75, 1] : [0, 1], round: hi ? [0.35, 0.65, 0.85, 1] : [0.8], capN: hi ? 8 : 2, mat: M.PAINT, matAt: S.two ? (a, b, j) => (j === 99 || b[1] > G.yr - 0.06 ? M.LAMPBOX : M.PAINT) : undefined }); if (hi) body.wells(g, 0.4, 10); else body.wells(g, 0.25, 4);
   g.box(W * 1.72, 0.05, S.wz[1] - S.wz[0] - Ra * 2, M.VOID, 0, bot(0) + 0.05, (S.wz[0] + S.wz[1]) / 2); g.box(W * 1.1, 0.05, T.len * 0.88, M.VOID, 0, bot(0) + 0.08, 0);
   // --- glass. zs(z,y): contour parameter on the greenhouse for a given z
   const yG = (z) => max(top(z) + 0.012, G.yb), yT = G.yr - G.r + 0.018, zs = (z, y) => gh.tz(z, y);
@@ -67,8 +87,8 @@ export function carGeometry(name, T, hi) {
   if (S.panel) { gh.both(g, M.GLASS, pane(zA, () => zB, 0), hi ? 6 : 1, hi ? 4 : 1, hi ? 0.01 : 0.014); if (hi) { for (const [a, b] of [[zB + 0.16, 1.02], [1.16, 2.38]]) gh.both(g, M.PAINT, (u, v) => { const y = lerp(1.42, 2.0, v), z = lerp(a, b, u); return [zs(z, y), y]; }, 6, 3, -0.006); for (const [a, b] of [[zB + 0.14, 1.04], [1.14, 2.4]]) for (const s of [1, -1]) gh.strip(g, M.TRIM, [[a, 1.4], [b, 1.4], [b, 2.02], [a, 2.02], [a, 1.4]].map(([z, y]) => [s * zs(z, y), y]), 0.007); for (const s of [1, -1]) body.strip(g, M.TRIM, [[-0.1, 1.2], [2.3, 1.2]].map(([z, y]) => [s * body.tz(z, y), y]), 0.03, 0.004); } }
   else { gh.both(g, M.GLASS, pane(zA, () => zB - bA, 0), hi ? 7 : 1, hi ? 4 : 1, hi ? 0.01 : 0.014); gh.both(g, M.GLASS, pane(() => zB + bA, zC, 0), hi ? 7 : 1, hi ? 4 : 1, hi ? 0.01 : 0.014); }
   // rear screen
-  const rb = (t) => max(top(gzr(G.yb + 0.15)) + 0.03, S.panel ? 1.5 : 0), rs = (mx, m) => (u, v) => { const t = (u * 2 - 1) * mx; return [t < 0 ? -(3 + t) : 3 - t, lerp(rb(t) + m, G.yr - (S.spoiler ? 0.1 : 0.07) - m * 0.7, v)]; };
-  if (hi) gh.patch(g, M.LAMPBOX, rs(S.panel ? 0.72 : 0.92, 0), n1, n2, 0.005); gh.patch(g, M.GLASS, rs(S.panel ? 0.66 : 0.88, 0.025), n1, n2, hi ? 0.009 : 0.014);
+  const rb = (t) => max(top(gzr(G.yb + 0.15)) + 0.03, S.armour ? 1.86 : S.panel ? 1.5 : 0), rs = (mx, m) => (u, v) => { const t = (u * 2 - 1) * mx; return [t < 0 ? -(3 + t) : 3 - t, lerp(rb(t) + m, G.yr - (S.spoiler ? 0.1 : 0.07) - m * 0.7, v)]; };
+  if (hi) gh.patch(g, M.LAMPBOX, rs(S.armour ? 0.3 : S.panel ? 0.72 : 0.92, 0), n1, n2, 0.005); gh.patch(g, M.GLASS, rs(S.armour ? 0.26 : S.panel ? 0.66 : 0.88, 0.025), n1, n2, hi ? 0.009 : 0.014);
   // --- front face
   const F = (x0, x1, y0, y1) => (u, v) => { const y = lerp(y0, y1, v), x = lerp(x0, x1, u); return [body.tx(x, y), y]; }, B = (x0, x1, y0, y1) => (u, v) => { const y = lerp(y0, y1, v), x = lerp(x0, x1, u); return [body.tx(x, y, true), y]; };
   const [gx, gy0, gy1] = S.grille, nose = S.bottom[0][1], H = S.head, Tl = S.tail, e = hi ? 0.005 : 0.014;
@@ -89,8 +109,8 @@ export function carGeometry(name, T, hi) {
   if (hi) {
     // mirrors, handles, seams, wipers, sill trim, red reflectors
     const mz = gzf(top(-0.4) + 0.05) + G.bow + 0.16, my = top(mz) + 0.075; for (const s of [1, -1]) { const mx = s * (gw(my) + 0.13 + (S.panel ? 0.03 : 0)), hh = S.panel ? 0.22 : 0.125; g.box(0.19, hh, 0.1, M.PAINT, mx, my + hh * 0.2, mz, [0, s * -0.18, 0], 0.035); g.box(0.15, hh * 0.72, 0.01, M.CHROME, mx, my + hh * 0.2, mz + 0.052, [0, s * -0.18, 0]); g.box(0.14, 0.03, 0.05, M.TRIM, s * (gw(my) + 0.02), my - 0.035, mz - 0.005); }
-    const sill = 0.27 + (S.clad ? 0.06 : 0), door = (z0, z1, rear) => { for (const s of [1, -1]) { const p = (z, y) => [s * body.tz(z, y), y], yt = (z) => top(z) - 0.01, a = S.wz[1], q = []; if (!rear) { q.push([z0, yt(z0)], [z0 - 0.01, 0.6], [z0 + 0.02, sill + 0.05], [z0 + 0.07, sill], [z1 - 0.05, sill], [z1, sill + 0.05], [z1, 0.6], [z1, yt(z1)]); } else { q.push([z1, sill + 0.05], [z1 + 0.05, sill], [a - Ra - 0.1, sill], [a - Ra - 0.05, sill + 0.08], [a - Ra * 0.88, 0.62], [a - Ra * 0.55, 0.76], [a - Ra * 0.35, yt(a)]); } const Q = q.flatMap(([z, y], i) => (i ? lin(0, 1, 6).slice(1).map((k) => p(lerp(q[i - 1][0], z, k), lerp(q[i - 1][1], y, k))) : [p(z, y)])); body.strip(g, M.VOID, Q, 0.009, 0.0045); } }, zd = S.wz[0] + Ra + 0.16; door(zd, zB, false); if (!S.panel) door(zd, zB, true);
-    for (const z of S.panel ? [zB - 0.2, zB + 0.25] : [zB - 0.17, S.wz[1] - 0.28]) for (const s of [1, -1]) { const y = top(z) - (S.panel ? 0.2 : 0.125), p = body.pt(s * body.tz(z, y), y); g.box(0.022, 0.028, 0.2, M.PAINT, p[0] + s * 0.018, y, z); body.patch(g, M.VOID, (u, v) => { const yy = y - 0.022 + v * 0.05, zz = z - 0.06 + (s > 0 ? u : 1 - u) * 0.12; return [s * body.tz(zz, yy), yy]; }, 1, 1, 0.002); }
+    const sill = 0.27 + (S.clad ? 0.06 : 0), door = (z0, z1, rear) => { for (const s of [1, -1]) { const p = (z, y) => [s * body.tz(z, y), y], yt = (z) => top(z) - 0.01, a = S.wz[1], q = []; if (!rear) { q.push([z0, yt(z0)], [z0 - 0.01, 0.6], [z0 + 0.02, sill + 0.05], [z0 + 0.07, sill], [z1 - 0.05, sill], [z1, sill + 0.05], [z1, 0.6], [z1, yt(z1)]); } else { q.push([z1, sill + 0.05], [z1 + 0.05, sill], [a - Ra - 0.1, sill], [a - Ra - 0.05, sill + 0.08], [a - Ra * 0.88, 0.62], [a - Ra * 0.55, 0.76], [a - Ra * 0.35, yt(a)]); } const Q = q.flatMap(([z, y], i) => (i ? lin(0, 1, 6).slice(1).map((k) => p(lerp(q[i - 1][0], z, k), lerp(q[i - 1][1], y, k))) : [p(z, y)])); body.strip(g, M.VOID, Q, 0.009, 0.0045); } }, zd = S.wz[0] + Ra + 0.16; door(zd, zB, false); if (!S.panel && !S.two) door(zd, zB, true);
+    for (const z of S.panel ? [zB - 0.2, zB + 0.25] : S.two ? [zB - 0.17] : [zB - 0.17, S.wz[1] - 0.28]) for (const s of [1, -1]) { const y = top(z) - (S.panel ? 0.2 : 0.125), p = body.pt(s * body.tz(z, y), y); g.box(0.022, 0.028, 0.2, M.PAINT, p[0] + s * 0.018, y, z); body.patch(g, M.VOID, (u, v) => { const yy = y - 0.022 + v * 0.05, zz = z - 0.06 + (s > 0 ? u : 1 - u) * 0.12; return [s * body.tz(zz, yy), yy]; }, 1, 1, 0.002); }
     // bonnet / boot shut lines on the cap
     const cs = (zs2, k, m = M.VOID) => { for (const s of [1, -1]) { const P = zs2.map((z) => body.cap(body.tz(z, body.yref), s * k)), a = P.map((p) => [p[0] - 0.004, p[1] + 0.003, p[2]]), b = P.map((p) => [p[0] + 0.004, p[1] + 0.003, p[2]]); g.grid([a, b], m, { out: () => [0, 1, 0] }); } }; cs(lin(-L + 0.42, gzf(top(-1)) + 0.25, 8), 0.86);
     { const q = lin(-0.72, 0.72, 14).map((t) => [t, lerp(gy1 + 0.035, H.y1[0] + 0.03, sstep(0.2, 0.6, abs(t)))]); body.strip(g, M.VOID, q, 0.008, 0.002); }
@@ -108,5 +128,18 @@ export function carGeometry(name, T, hi) {
   if (S.rails && hi) for (const s of [1, -1]) { const x = s * (gw(G.yr) - 0.07); g.box(0.035, 0.03, half * 1.75, M.CHROME, x, G.yr + 0.055, zmid); for (const k of [-0.8, 0, 0.8]) g.box(0.03, 0.05, 0.08, M.TRIM, x, G.yr + 0.03, zmid + k * half); }
   if (S.taxi) { const y = G.yr + G.crown; g.box(0.5, 0.03, 0.2, M.TRIM, 0, y + 0.01, zmid - 0.1); const w = 0.23, d0 = 0.085, d1 = 0.05, h0 = y + 0.02, h1 = T.h, z = zmid - 0.1; for (const s of [1, -1]) g.part([[-w * s, h0, z + d0 * s], [w * s, h0, z + d0 * s], [w * 0.9 * s, h1, z + d1 * s], [-w * 0.9 * s, h1, z + d1 * s]], [[0, 1, 2], [0, 2, 3]], M.SIGN, { out: () => [0, 0, s], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); g.part([[-w, h0, z - d0], [-w, h0, z + d0], [-w * 0.9, h1, z + d1], [-w * 0.9, h1, z - d1], [w, h0, z - d0], [w, h0, z + d0], [w * 0.9, h1, z + d1], [w * 0.9, h1, z - d1]], [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [3, 2, 6], [3, 6, 7]], M.SIGN, { out: (p) => [p[0], 0.05, 0], flat: true, uv: Array(8).fill([0.02, 0.9]) });
     if (hi) for (const s of [1, -1]) body.patch(g, M.CHECKER, (u, v) => { const zz = lerp(S.wz[0] + Ra + 0.08, S.wz[1] - Ra - 0.06, u), y = lerp(0.655, 0.735, v); return [s * body.tz(zz, y), y]; }, 10, 1, 0.0022); }
+  if (S.armour && hi) { // bull bar, bolted plates, window bars, beacons, ladder
+    const tube = (pts, r, m = M.TRIM) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], d = b.map((v, k) => v - a[k]), l = Math.hypot(...d), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...d).divideScalar(l)), c = new THREE.CapsuleGeometry(r, l, 3, 8); c.applyQuaternion(q); g.add(c, m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); } };
+    const f = -L - 0.13; for (const s of [1, -1]) { tube([[s * 0.42, 0.42, f + 0.06], [s * 0.42, 1.16, f]], 0.034); tube([[s * 0.42, 1.0, f], [s * 0.42, 0.95, -L + 0.12]], 0.028); tube([[s * 0.42, 0.6, f + 0.03], [s * 0.98, 0.62, f + 0.09], [s * 1.04, 0.9, f + 0.14]], 0.03); }
+    tube([[-0.42, 1.16, f], [0.42, 1.16, f]], 0.034); tube([[-0.42, 0.8, f + 0.02], [0.42, 0.8, f + 0.02]], 0.03); g.box(1.9, 0.26, 0.09, M.TRIM, 0, 0.54, -L - 0.03, null, 0.03);
+    for (const s of [1, -1]) {
+      for (const [a, b] of [[-0.45, 0.62], [0.74, 1.8], [1.92, 2.7]]) { gh.patch(g, M.PAINT, (u, v) => { const y = lerp(1.5, 2.22, v), z = lerp(a, b, s > 0 ? u : 1 - u); return [s * zs(z, y), y]; }, 4, 3, 0.02); for (const z of lin(a + 0.07, b - 0.07, 4)) for (const y of [1.55, 2.17]) { const q = gh.pt(s * zs(z, y), y); g.box(0.016, 0.026, 0.026, M.CHROME, q[0] + s * 0.024, y, z); } }
+      gh.patch(g, M.VOID, (u, v) => { const y = lerp(1.88, 1.96, v), z = lerp(0.0, 0.3, s > 0 ? u : 1 - u); return [s * zs(z, y), y]; }, 1, 1, 0.024); // gun-port style vision slit
+      for (const k of [0.28, 0.5, 0.72]) { const y = lerp(1.45, 2.3, k), a = gh.pt(s * zs(-1.32 - (k - 0.5) * 0.5, y), y), b = gh.pt(s * zs(-0.86, y), y); tube([[a[0] + s * 0.03, y, a[2]], [b[0] + s * 0.03, y, b[2]]], 0.011); }
+      body.patch(g, M.TRIM, (u, v) => { const y = lerp(0.62, 0.92, v), z = lerp(-1.25, 1.12, s > 0 ? u : 1 - u); return [s * body.tz(z, y), y]; }, 8, 1, 0.022); g.box(0.24, 0.05, 2.1, M.TRIM, s * (W + 0.02), 0.4, -0.08, null, 0.02);
+      g.box(0.34, 0.09, 0.14, M.LAMPBOX, s * 0.66, G.yr + 0.09, -0.95, null, 0.03); g.box(0.28, 0.055, 0.16, M.AMBER, s * 0.66, G.yr + 0.095, -0.95, null, 0.02); tube([[s * 0.86, G.yr + 0.05, -0.5], [s * 0.86, G.yr + 0.1, -0.4], [s * 0.86, G.yr + 0.1, 2.5], [s * 0.86, G.yr + 0.05, 2.6]], 0.02);
+    }
+    for (const x of [0.52, 0.86]) tube([[x, 0.62, L + 0.05], [x, 2.36, L - 0.01], [x, 2.47, L - 0.2]], 0.017); for (const y of lin(0.75, 2.25, 6)) tube([[0.52, y, L + 0.045 - (y - 0.62) * 0.034], [0.86, y, L + 0.045 - (y - 0.62) * 0.034]], 0.013); g.box(2.0, 0.17, 0.14, M.TRIM, 0, 0.5, L + 0.02, null, 0.03);
+  }
   wheels(); return { geo: g.build(), cabin: { hw: gw(G.yb + 0.15) - 0.02, belt: top(0) + 0.02, roof: G.yr + 0.01, zf: gzf(G.yb + 0.2) + 0.1, zr: S.panel ? zB + 0.1 : gzr(G.yb + 0.25) - 0.1, seat: zB - 0.18, seat2: S.panel ? 99 : S.wz[1] - 0.42 }, lamps: { head: [W * 0.72, (H.y0[0] + H.y1[0]) / 2 + 0.02, -L + 0.12], tail: [W * 0.76, (Tl.y0[0] + Tl.y1[0]) / 2, L - 0.1] }, tris: g.tris };
 }

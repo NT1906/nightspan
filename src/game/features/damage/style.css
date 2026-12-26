@@ -1,0 +1,1 @@
+.cond{left:226px;bottom:30px;width:44px;opacity:0;transition:opacity .4s}.cond.on{opacity:1}.cond svg{display:block;width:44px;height:84px}.cond path{fill:#0a1118b0;stroke:#eef2f670;stroke-width:1.5;transition:fill .3s}.menu-open>.cond,.in-garage .cond{visibility:hidden}

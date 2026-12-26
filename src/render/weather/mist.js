@@ -20,7 +20,7 @@ const DECK_V = /* glsl */ `attribute vec4 aR; varying vec2 vQ; varying vec2 vN; 
 void main(){
   float box = 90.0; vec2 C = cameraPosition.xz + normalize(uFwd.xz + 1e-4) * 48.0, q = mod(aR.xy * box + uWind.xz * uT * 0.35 - C, box) - 0.5 * box + C; vec3 p = vec3(q.x, 0.0, q.y); float hw = 12.0;
   float road = wxRoadY(p.z), d; bool br = abs(p.z) < 900.0; float ax = br ? 0.0 : floor(p.x / 120.0 + 0.5) * 120.0, on = 1.0 - smoothstep(9.0, 15.0, abs(p.x - ax));
-  p.y = road + 0.45; vec3 V = p - cameraPosition; d = length(V); V /= d; float a = on * smoothstep(5.0, 16.0, d) * (1.0 - smoothstep(32.0, 45.0, length(q - C))) * uWet * (0.35 + uRain) * 0.075; if (a < 0.002) { gl_Position = WX_CULL; return; }
+  p.y = road + 0.45; vec3 V = p - cameraPosition; d = length(V); V /= d; float a = on * smoothstep(5.0, 16.0, d) * (1.0 - smoothstep(32.0, 45.0, length(q - C))) * smoothstep(-0.5, -0.2, V.y) * uWet * (0.35 + uRain) * 0.075; /* upright sheets: from above they would read as bars across the road */ if (a < 0.002) { gl_Position = WX_CULL; return; }
   vec4 L = vec4(wxLight(p, V), 1.0); vQ = position.xy; vec3 w = p + VR * vQ.x * (3.5 + 3.0 * aR.z) + vec3(0.0, 1.0, 0.0) * vQ.y * (0.7 + 0.5 * aR.w); vH = (w.y - wxRoadY(w.z)) / 0.4; vN = vQ * vec2(0.28, 0.07) + aR.zw * 5.0 + uT * 0.02; vC = vec4(frFog(L.rgb, p) * a, a); gl_Position = wxPull(w, 0.6);
 }`;
 const WISP_V = /* glsl */ `attribute vec4 aP; attribute vec4 aS; varying vec2 vQ; varying vec4 vN; varying vec4 vC; uniform float uWisp;

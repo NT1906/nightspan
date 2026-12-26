@@ -10,9 +10,10 @@ export function createView(host, { device, onRootBack }) {
   const shape = (rs) => rs.map((r) => `${r.label}:${r.values?.map((v) => v[1])}`).join('|');
   function step(r, d, wrap) {
     const n = r.values.length, i = val(r), j = wrap ? (i + d + n) % n : Math.max(0, Math.min(n - 1, i + d)); if (j === i) return; r.set(r.values[j][0]);
-    if (shape(stack.at(-1).make().rows) !== shape(rows)) draw(); else for (const x of rows) if (x.values) paint(x); // one choice may change what the others offer
+    if (shape(stack.at(-1).make().rows) !== shape(rows)) draw(); else { for (const x of rows) if (x.values) paint(x); note.textContent = noteOf(rows[cur]); } // one choice may change what the others offer
   }
-  function focus(i) { if (!rows.length) return; rows[cur]?.el.classList.remove('sel'); cur = (i + rows.length) % rows.length; const r = rows[cur]; stack.at(-1).cur = cur; r.el.classList.add('sel'); r.el.focus({ preventScroll: true }); r.el.scrollIntoView({ block: 'nearest' }); note.textContent = r.note || ''; }
+  const noteOf = (r) => (typeof r?.note === 'function' ? r.note() : r?.note || ''); // a function when the note depends on the value
+  function focus(i) { if (!rows.length) return; rows[cur]?.el.classList.remove('sel'); cur = (i + rows.length) % rows.length; const r = rows[cur]; stack.at(-1).cur = cur; r.el.classList.add('sel'); r.el.focus({ preventScroll: true }); r.el.scrollIntoView({ block: 'nearest' }); note.textContent = noteOf(r); }
   function draw() {
     const s = stack.at(-1), d = s.make(); el.setAttribute('aria-label', d.title); h.textContent = d.title; col.classList.toggle('home', !!d.home); col.classList.toggle('tall', !!d.body); sub.textContent = d.sub || ''; sub.hidden = !d.sub; body.replaceChildren(...(d.body ? [d.body] : [])); body.hidden = !d.body; list.replaceChildren(); footFor = '';
     rows = d.rows.map((row, i) => {

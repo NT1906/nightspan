@@ -1,6 +1,6 @@
 // Everything that is not a repeated bay: towers, piers, anchorages, main cables, saddles, bands, gantries. Returns bulbs / fences / wires for the special materials.
 import { builder, V, M } from './geo.js'; import { BRIDGE as B, deckY } from '../../../shared/layout.js';
-const ST = [0.25, 0.3, 0.295], ST2 = [0.18, 0.222, 0.218], CON = [0.185, 0.179, 0.168], CAB = [0.24, 0.26, 0.26], TOP = B.towerTop - 4;
+const ST = [0.25, 0.3, 0.295], ST2 = [0.18, 0.222, 0.218], CON = [0.27, 0.262, 0.244], CAB = [0.24, 0.26, 0.26], TOP = B.towerTop - 4;
 // The legs lean in: clear of footway and carriageway at the deck, under the cable plane at the top.
 export const leg = (y) => { const t = (y - 9) / (TOP - 9); return { c: 20.9 + (B.cableX - 20.9) * t, w: 2.85 - 0.75 * t, d: 4.3 - 1.2 * t }; };
 export function staticGeometry(cableY) {

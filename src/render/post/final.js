@@ -1,16 +1,19 @@
 // The one place where linear HDR becomes display sRGB: HDR-aware edge filter -> AO -> bloom -> AgX with a contrast look -> grade, vignette, grain, dither.
-import * as THREE from 'three'; import { pass, DEPTH_GLSL } from './common.js'; import { G } from '../globals.js';
+import * as THREE from 'three'; import { pass, DEPTH_GLSL } from './common.js'; import { AO_GLSL } from './ao.js'; import { G } from '../globals.js';
 export function createFinal(uCam) {
-  const U = { tC: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: null }, uCam, uAOSize: { value: null }, uPx: { value: new THREE.Vector2() }, uExp: { value: 1 }, uBloom: { value: 0 }, uAO: { value: 0 }, uAA: { value: 1 }, uTime: G.uTime, uNight: { value: 0 } };
+  const U = { tC: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: null }, uCam, uAOSize: { value: null }, uPx: { value: new THREE.Vector2() }, uExp: { value: 1 }, uBloom: { value: 0 }, uAO: { value: 0 }, uAA: { value: 1 }, uTime: G.uTime, uNight: { value: 0 }, uSharp: { value: 0 }, tE: { value: null }, uAdapt: { value: 0 } };
   const mat = pass(U, /* glsl */ `
-    varying vec2 u; uniform sampler2D tC, tB; uniform highp sampler2D tA, tD; uniform vec2 uPx, uAOSize; uniform float uExp, uBloom, uAO, uAA, uTime, uNight; ${DEPTH_GLSL}
+    varying vec2 u; uniform sampler2D tC, tB; uniform highp sampler2D tA, tD; uniform vec2 uPx, uAOSize; uniform float uExp, uBloom, uAO, uAA, uTime, uNight, uSharp, uAdapt; uniform sampler2D tE; float E; ${DEPTH_GLSL}
     const vec3 Y = vec3(0.2126, 0.7152, 0.0722);
     // Reversible curve: blending in this space resolves bright-window / lamp edges the way the eye sees them (a linear MSAA resolve leaves them jagged).
-    vec3 T(vec2 o){ vec3 c = clamp(textureLod(tC, u + o * uPx, 0.0).rgb * uExp, 0.0, 2000.0); return c / (1.0 + max(c.r, max(c.g, c.b))); }
+    vec3 T(vec2 o){ vec3 c = clamp(textureLod(tC, u + o * uPx, 0.0).rgb * E, 0.0, 2000.0); return c / (1.0 + max(c.r, max(c.g, c.b))); }
     vec3 iT(vec3 c){ return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); }
     float lu(vec3 c){ return sqrt(dot(c, Y)); }
     vec3 edge(){
-      vec3 m = T(vec2(0.0)); if (uAA < 0.5) return iT(m);
+      vec3 m = T(vec2(0.0)); if (uAA < 0.5 && uSharp <= 0.0) return iT(m);
+      if (uSharp > 0.0) { // contrast-adaptive sharpening after the temporal upscale: strong in soft areas, nothing where an edge already spans the range
+        vec3 a = T(vec2(0.0, 1.0)), b = T(vec2(1.0, 0.0)), c = T(vec2(0.0, -1.0)), d = T(vec2(-1.0, 0.0)), lo = min(m, min(min(a, b), min(c, d))), hi = max(m, max(max(a, b), max(c, d))), w = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -uSharp;
+        return iT(clamp((m + (a + b + c + d) * w) / (1.0 + 4.0 * w), lo * 0.9, min(hi * 1.06, 0.999))); }
       vec3 ca = T(vec2(-0.5, -0.5)), cb = T(vec2(0.5, -0.5)), cc = T(vec2(-0.5, 0.5)), cd = T(vec2(0.5, 0.5)); float a = lu(ca), b = lu(cb), c = lu(cc), d = lu(cd), l = lu(m);
       float hi = max(l, max(max(a, b), max(c, d))), lo = min(l, min(min(a, b), min(c, d))); if (hi - lo < max(0.045, hi * 0.15)) return iT(m); if (uAA > 1.5) return iT(m * 0.5 + (ca + cb + cc + cd) * 0.125); // scaled internal resolution: texels and pixels do not line up, use a plain tent
       vec2 g = vec2((c + d) - (a + b), (a + c) - (b + d)); g = vec2(g.x, -g.y); float r = max((a + b + c + d) * 0.03, 0.008);
@@ -19,11 +22,7 @@ export function createFinal(uCam) {
       B = lb < lo || lb > hi ? A : B; float iso = abs(l - (a + b + c + d) * 0.25) / (hi - lo); // lone bright pixels (distant lamps, windows, glints) have no edge direction: soften them with a small tent instead
       return iT(mix(B, m * 0.5 + (ca + cb + cc + cd) * 0.125, smoothstep(0.3, 0.5, iso)));
     }
-    float ao(){
-      float z = linZ(textureLod(tD, u, 0.0).r); if (z > 420.0) return 1.0; vec2 p = u * uAOSize - 0.5, f = fract(p); ivec2 i = ivec2(floor(p)), hi = ivec2(uAOSize) - 1; float s = 0.0, w = 0.0;
-      for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec2 t = texelFetch(tA, clamp(i + o, ivec2(0), hi), 0).rg; float b = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 0.02; b *= 1.0 / (0.02 + abs(t.g - z) / z); s += t.r * b; w += b; }
-      return s / w;
-    }
+    ${AO_GLSL}
     vec3 agx(vec3 c){
       c = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956) * c;
       c = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859) * c;
@@ -35,9 +34,9 @@ export function createFinal(uCam) {
     }
     float h1(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main(){
-      vec3 c = edge();
-      if (uAO > 0.0) { float a = mix(1.0, ao(), uAO); c *= mix(a, 1.0, smoothstep(0.35, 1.6, dot(c, Y))); } // bright pixels are emissive or directly lit: leave them alone
-      vec3 b = textureLod(tB, u, 0.0).rgb * uExp; c = mix(c, b, uBloom);
+      E = uExp * (uAdapt > 0.5 ? textureLod(tE, vec2(0.5), 0.0).r : 1.0); vec3 c = edge();
+      if (uAO > 0.0) c *= aoFor(ao(u), dot(c, Y));
+      vec3 b = textureLod(tB, u, 0.0).rgb * E; c = mix(c, b, uBloom);
       vec2 q = (u - 0.5) * vec2(1.0, 0.72); float v = 1.0 / (1.0 + dot(q, q) * 0.9); c *= v * v;
       c = agx(c * 1.9);
       float l = dot(c, Y); c *= mix(mix(vec3(0.94, 0.99, 1.07), vec3(1.0), 1.0 - uNight), vec3(1.025, 1.0, 0.965), smoothstep(0.02, 0.45, l)); // cool shadows, warm lights

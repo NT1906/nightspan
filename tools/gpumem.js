@@ -1,0 +1,18 @@
+// Runs in the page before the game (tools/shot.mjs mem): counts the bytes of every texture, render buffer and vertex buffer the game asks WebGL for and has not deleted.
+// An estimate: drivers pad, compress and keep copies. The canvas itself is not included; multisampled buffers count every sample (tile-based GPUs may never store them).
+export function trackGpuMemory() {
+  const P = WebGL2RenderingContext.prototype, live = new Map(), G = WebGL2RenderingContext, name = {}; window.__mem = live;
+  const B = { R8: 1, RG8: 2, RGB8: 4, RGBA8: 4, SRGB8: 4, SRGB8_ALPHA8: 4, R16F: 2, RG16F: 4, RGB16F: 8, RGBA16F: 8, R32F: 4, RG32F: 8, RGBA32F: 16, R11F_G11F_B10F: 4, RGB9_E5: 4, RGB10_A2: 4, DEPTH_COMPONENT16: 2, DEPTH_COMPONENT24: 4, DEPTH_COMPONENT32F: 4, DEPTH24_STENCIL8: 4, DEPTH32F_STENCIL8: 8, RED: 1, RGB: 4, RGBA: 4 };
+  for (const k in B) if (G[k] !== undefined) name[G[k]] = k; const bind = { [G.TEXTURE_2D]: G.TEXTURE_BINDING_2D, [G.TEXTURE_CUBE_MAP]: G.TEXTURE_BINDING_CUBE_MAP, [G.TEXTURE_2D_ARRAY]: G.TEXTURE_BINDING_2D_ARRAY, [G.TEXTURE_3D]: G.TEXTURE_BINDING_3D };
+  const wrap = (f, after) => { const o = P[f]; P[f] = function (...a) { const r = o.apply(this, a); after.call(this, ...a); return r; }; }, cube = (t) => t === G.TEXTURE_CUBE_MAP || (t >= G.TEXTURE_CUBE_MAP_POSITIVE_X && t <= G.TEXTURE_CUBE_MAP_NEGATIVE_Z);
+  const put = (gl, t, kind, fmt, w, h, d, levels, s = 1) => { const o = gl.getParameter(kind === 'buffer' ? G.RENDERBUFFER_BINDING : bind[cube(t) ? G.TEXTURE_CUBE_MAP : t]); if (!o) return; let px = 0; for (let i = 0; i < levels; i++) px += Math.max(1, w >> i) * Math.max(1, h >> i); live.set(o, { kind, fmt: name[fmt] || fmt, w, h, d, levels, s, bytes: px * d * s * (B[name[fmt]] || 4) * (cube(t) ? 6 : 1) }); };
+  wrap('texStorage2D', function (t, l, f, w, h) { put(this, t, 'texture', f, w, h, 1, l); }); wrap('texStorage3D', function (t, l, f, w, h, d) { put(this, t, 'texture', f, w, h, d, l); });
+  wrap('texImage2D', function (t, l, f, w, h) { if (l) return; if (typeof h !== 'number' || arguments.length < 9) { const i = arguments[5]; w = i?.width || 1; h = i?.height || 1; } put(this, t, 'texture', f, w, h, 1, 1); }); wrap('texImage3D', function (t, l, f, w, h, d) { if (!l) put(this, t, 'texture', f, w, h, d, 1); });
+  wrap('generateMipmap', function (t) { const o = live.get(this.getParameter(bind[t])); if (o && o.levels === 1) { o.levels = 2; o.bytes *= 4 / 3; } });
+  wrap('renderbufferStorage', function (t, f, w, h) { put(this, t, 'buffer', f, w, h, 1, 1); }); wrap('renderbufferStorageMultisample', function (t, s, f, w, h) { put(this, t, 'buffer', f, w, h, 1, 1, Math.max(1, s)); });
+  for (const f of ['framebufferTexture2D', 'framebufferTextureLayer']) wrap(f, function (...a) { const o = live.get(f === 'framebufferTexture2D' ? a[3] : a[2]); if (o) o.kind = 'target'; });
+  wrap('bufferData', function (t, d) { const o = this.getParameter(t === G.ELEMENT_ARRAY_BUFFER ? G.ELEMENT_ARRAY_BUFFER_BINDING : t === G.UNIFORM_BUFFER ? G.UNIFORM_BUFFER_BINDING : G.ARRAY_BUFFER_BINDING); if (o) live.set(o, { kind: 'vertex', bytes: typeof d === 'number' ? d : d?.byteLength || 0 }); });
+  for (const f of ['deleteTexture', 'deleteRenderbuffer', 'deleteBuffer']) wrap(f, (o) => live.delete(o));
+  window.__memReport = () => { const sum = {}, all = [...live.values()]; for (const o of all) sum[o.kind] = (sum[o.kind] || 0) + o.bytes / 1048576; sum.total = Object.values(sum).reduce((a, b) => a + b, 0); for (const k in sum) sum[k] = Math.round(sum[k]);
+    return { sum, top: all.filter((o) => o.kind !== 'vertex').sort((a, b) => b.bytes - a.bytes).slice(0, 14).map((o) => `${(o.bytes / 1048576).toFixed(0)} MB ${o.kind} ${o.w}x${o.h}${o.d > 1 ? `x${o.d}` : ''} ${o.fmt}${o.s > 1 ? ` ${o.s}x` : ''}`) }; };
+}

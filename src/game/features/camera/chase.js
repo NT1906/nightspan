@@ -11,7 +11,7 @@ export function createChase(game) {
     reset() { ready = false; },
     place(dt, f) {
       const c = game.car, m = game.cameraMode, rear = !game.inputLock && !!game.input.held('KeyB'), fx = Math.sin(c.h), fz = -Math.cos(c.h), v = Math.abs(c.speed), sp = Math.min(1, v / 70), cock = m === 2, step = f.online ? dt : f.sdt; t += step;
-      const dist = cock ? -0.75 : m ? 9.5 + sp * 2 : 6.2 + sp * 1.4, up = cock ? 1.24 : m ? 3.4 : 2, high = cock ? 1 : m ? 1.2 : 1.15, far = cock ? 30 : 6;
+      const K = game.spec, dist = cock ? -K.eye.fwd : (m ? 9.5 + sp * 2 : 6.2 + sp * 1.4) + K.cam.back, up = cock ? K.eye.up : (m ? 3.4 : 2) + K.cam.up, high = cock ? 1 : m ? 1.2 : 1.15, far = cock ? 30 : 6;
       let snap = !ready || m !== mode; if (rear !== back) { back = rear; snap = true; } mode = m; pivot.set(c.x, c.y + 1.3, c.z);
       if (back) { const b = cock ? 2.1 : -dist - 0.6; pos.set(c.x - fx * b, c.y + (cock ? 1.3 : up), c.z - fz * b); aim.set(c.x - fx * 12, c.y + (cock ? 1.1 : high), c.z - fz * 12); if (cock) aim.y -= Math.sin(c.pitch) * 12; ready = false; }
       else {

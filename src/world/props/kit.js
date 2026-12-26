@@ -1,11 +1,13 @@
 // Tiny modelling kit: accumulates parts into one geometry with per-vertex material data.
 // Attributes: position, normal, aC (linear rgb), aP (rough, metal, emissive, tintMask), aU (atlas uv, x<0 = untextured).
+// rough carries the class of the surface as + 2 * class (material.js): 0 plain (plastic, concrete, print), 1 painted metal, 2 bare or zinc-coated steel, 3 wood, 4 cast iron.
 // emissive: >0 follows uLamp, <0 always on, 10..14 signal lenses (see material.js).
 import * as THREE from 'three';
 const V = THREE.Vector3, C = new THREE.Color(), v = new V(), nn = new V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), N3 = new THREE.Matrix3();
+const WOOD = new Set([0x6a4a30, 0x6b5637, 0x4b3625]), IRON = new Set([0x57524b, 0x6b6c69, 0x444746]), kind = (c, m) => (WOOD.has(c) ? 3 : IRON.has(c) ? 4 : m >= 0.65 ? 2 : m >= 0.1 ? 1 : 0);
 export class Kit {
   constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.u = []; this.i = []; this.m = new THREE.Matrix4(); this.mat(0x808080); }
-  mat(c, r = 0.6, m = 0, e = 0, t = 0) { C.set(c); this.col = [C.r, C.g, C.b]; this.pm = [r, m, e, t]; return this; }
+  mat(c, r = 0.6, m = 0, e = 0, t = 0) { C.set(c); this.col = [C.r, C.g, C.b]; this.pm = [Math.min(r, 0.99) + 2 * kind(c, m), m, e, t]; return this; }
   at(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) { this.m.compose(new V(x, y, z), new THREE.Quaternion().setFromEuler(E.set(rx, ry, rz, 'YXZ')), new V(s, s, s)); return this; }
   vert(x, y, z, a, b, c, uu = -1, vv = -1) {
     v.set(x, y, z).applyMatrix4(this.m); nn.set(a, b, c).transformDirection(this.m);

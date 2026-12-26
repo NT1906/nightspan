@@ -1,5 +1,5 @@
 // Startup bakes shared by the road and pavement shaders:
-//  uAsp  2-layer array (0 = fresh track asphalt, 1 = older open-graded asphalt): rg normal.xz, b aggregate height, a albedo ratio. High-pass filtered so nothing large repeats.
+//  uAsp  2-layer array (0 = fresh track asphalt, 1 = older worn asphalt); uPav the same for the pavement (0 = concrete with exposed aggregate, 1 = grey granite). High-pass filtered so nothing large repeats.
 //  uNoi  tileable RGBA fbm noise     uDmg  lane-aligned damage atlas 13.6 x 27.2 m: r cracks, g tar sealant, b oil drips     uGly  painted glyphs (arrows, bicycle)
 import * as THREE from 'three'; import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'; import { rng } from '../../../shared/layout.js';
 
@@ -46,22 +46,22 @@ function glyphTex() { // four 1.2 x 3.6 m cells: left+ahead, ahead, ahead+right,
   return canvasTex(c, THREE.ClampToEdgeWrapping);
 }
 
-async function asphaltTex(renderer) {
-  const S = 2048, L = new THREE.TextureLoader(), rt = new THREE.WebGLArrayRenderTarget(S, S, 2, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
-  const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tD: { value: null }, tN: { value: null }, uL: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: /* glsl */ `varying vec2 u; uniform sampler2D tD, tN; uniform float uL; const vec3 W = vec3(.3,.6,.1);
-    void main(){ vec2 q = u; float big = dot(textureLod(tD, u, 9.).rgb, W);
-      if (uL > .5) { for (int i = 0; i < 3; i++) { float k = dot(textureLod(tD, q, 4.).rgb, W) / big, k2 = dot(textureLod(tD, q, 5.5).rgb, W) / big; if (min(k, k2) < .82) q += vec2(.217, .131); } } // copy sound asphalt over the big photographed cracks
-      float me = dot(textureLod(tD, q, uL > .5 ? 7. : 8.).rgb, W), l = dot(textureLod(tD, q, 0.).rgb, W) / me, l1 = dot(textureLod(tD, q, 1.).rgb, W) / me; vec2 n = (textureLod(tN, q, 0.).xy * 2. - 1.) * (uL > .5 ? .8 : 1.9);
+// One layer per set [albedo, normal map, relief, mip whose average is divided out]: rg normal.xz, b height (bright = proud), a albedo ratio.
+async function layers(renderer, S, sets) {
+  const L = new THREE.TextureLoader(), rt = new THREE.WebGLArrayRenderTarget(S, S, sets.length, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
+  const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tD: { value: null }, tN: { value: null }, uK: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: /* glsl */ `varying vec2 u; uniform sampler2D tD, tN; uniform vec2 uK; const vec3 W = vec3(.3,.6,.1);
+    void main(){ float me = dot(textureLod(tD, u, uK.y).rgb, W), l = dot(textureLod(tD, u, 0.).rgb, W) / me, l1 = dot(textureLod(tD, u, 1.).rgb, W) / me; vec2 n = (textureLod(tN, u, 0.).xy * 2. - 1.) * uK.x;
       gl_FragColor = vec4(clamp(n * .5 + .5, 0., 1.), clamp(.5 + .42 * (l1 - 1.), 0., 1.), clamp(l * .35, 0., 1.)); }` });
-  const quad = new FullScreenQuad(m), prev = renderer.getRenderTarget();
-  for (const [i, id] of [[0, 'asphalt_track'], [1, 'asphalt_02']]) {
-    const [d, n] = await Promise.all(['diff', 'nor'].map((k) => L.loadAsync(`/assets/tex/${id}_${k}.jpg`))); d.colorSpace = THREE.SRGBColorSpace; for (const t of [d, n]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; }
-    m.uniforms.tD.value = d; m.uniforms.tN.value = n; m.uniforms.uL.value = i; renderer.setRenderTarget(rt, i); quad.render(renderer); renderer.setRenderTarget(prev); d.dispose(); n.dispose();
-  }
+  const quad = new FullScreenQuad(m), prev = renderer.getRenderTarget(), pics = await Promise.all(sets.map(([d, n]) => Promise.all([d, n].map((k) => L.loadAsync(`/assets/tex/${k}.jpg`)))));
+  sets.forEach(([, , relief, lod], i) => {
+    const [d, n] = pics[i]; d.colorSpace = THREE.SRGBColorSpace; for (const t of [d, n]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; }
+    m.uniforms.tD.value = d; m.uniforms.tN.value = n; m.uniforms.uK.value.set(relief, lod); renderer.setRenderTarget(rt, i); quad.render(renderer); renderer.setRenderTarget(prev); d.dispose(); n.dispose();
+  });
   m.dispose(); return rt.texture;
 }
 
 export async function bakeRoad(ctx) {
-  return { uAsp: { value: await asphaltTex(ctx.renderer) }, uNoi: { value: noiseTex() }, uDmg: { value: damageTex() }, uGly: { value: glyphTex() } };
+  const [uAsp, uPav] = await Promise.all([layers(ctx.renderer, 2048, [['asphalt_track_diff', 'asphalt_track_nor', 1.9, 8], ['asphalt_pit_lane_diff', 'asphalt_pit_lane_nor', 1.3, 7]]), layers(ctx.renderer, 1024, [['gravel_concrete_04_diff', 'gravel_concrete_04_nor', 1.2, 7], ['granite002a_diff', 'gravel_concrete_04_nor', 0.6, 7]])]);
+  return { uAsp: { value: uAsp }, uPav: { value: uPav }, uNoi: { value: noiseTex() }, uDmg: { value: damageTex() }, uGly: { value: glyphTex() } };
 }

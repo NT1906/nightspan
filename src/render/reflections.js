@@ -69,6 +69,6 @@ export default function create(ctx) {
   } };
 
   const size = new THREE.Vector2(), resize = () => { renderer.getDrawingBufferSize(size); for (const [m, k, c] of [[road, ctx.q.roadRefl * 0.84, 0.62], [water, ctx.q.waterRefl, 1]]) m.size(Math.max(8, (size.x * k) | 0), Math.max(8, (size.y * k * c) | 0)); G.uRoadRefl.value = road.out.texture; G.uWaterRefl.value = water.out.texture; age = 1e9; };
-  resize();
+  resize(); ctx.reflections.resize = resize;
   return { update() {}, setQuality: resize, resize };
 }

@@ -34,7 +34,7 @@ export default function create(ctx) {
   const F = new THREE.Vector3(), items = [];
   return { update() {
     const night = G.uLamp.value > 0.2 || ctx.weather.fog > 2, f = ctx.focus, cam = ctx.camera, n = Math.min(MAX_HL, 5, ctx.q.hl); cam.getWorldDirection(F); items.length = 0;
-    for (const v of ctx.vehicles) { const dx = v.x - cam.position.x, dz = v.z - cam.position.z, d = Math.hypot(dx, dz), a = Math.sin(v.h), b = -Math.cos(v.h), t = CAR_TYPES[v.type]; if (d < 420) items.push({ v, d, fx: a, fz: b, slope: Math.abs(v.z) < 900 ? deckSlope(v.z) * b : 0, w: v.hero || !t ? 0.98 : t.wid / 2, h: v.hero || !t ? 1.2 : t.h, ahead: dx * F.x + dz * F.z, back: dx * F.x + dz * F.z < -4, k: v.hero ? -1 : Math.min(d, Math.hypot(v.x - f.x, v.z - f.z)) }); }
+    for (const v of ctx.vehicles) { const dx = v.x - cam.position.x, dz = v.z - cam.position.z, d = Math.hypot(dx, dz), a = Math.sin(v.h), b = -Math.cos(v.h), t = CAR_TYPES[v.type]; if (d < 420) items.push({ v, d, fx: a, fz: b, slope: Math.abs(v.z) < 900 ? deckSlope(v.z) * b : 0, w: v.w ? v.w / 2 : v.hero || !t ? 0.98 : t.wid / 2, h: v.w ? v.top : v.hero || !t ? 1.2 : t.h, ahead: dx * F.x + dz * F.z, back: dx * F.x + dz * F.z < -4, k: v.hero ? -1 : Math.min(d, Math.hypot(v.x - f.x, v.z - f.z)) }); }
     const lit = night && ctx.on('heads') ? items.filter((i) => i.k < 95 && Math.max(i.ahead, i.ahead + 60 * (i.fx * F.x + i.fz * F.z)) > -2).sort((a, b) => a.k + (a.back ? 30 : 0) - b.k - (b.back ? 30 : 0)).slice(0, n) : [];
     G.uHLN.value = lit.length; const bx = G.uHLBox.value.set(1e6, 1e6, -1e6, -1e6);
     for (let i = 0; i < MAX_HL; i++) {
@@ -46,7 +46,7 @@ export default function create(ctx) {
     let vl = 0; if (!ctx.q.roadRefl && ctx.weather.wet > 0.02 && G.uLamp.value > 0.1) { // tier low: the lamps the wet road mirrors analytically, nearest first
       items.sort((a, b) => a.d - b.d); for (const { v, fx, fz, d, ahead } of items) { if (v.hero || ahead < 1 || d > 170 || vl >= MAX_VL) continue; const tail = fx * (v.x - cam.position.x) + fz * (v.z - cam.position.z) > 0, L = v.len * (tail ? -0.48 : 0.48); G.uVL.value[vl++].set(v.x + fx * L, v.y + 0.7, v.z + fz * L, G.uLamp.value * (tail ? (v.brake ? -60 : -22) : 160)); } }
     G.uVLN.value = vl;
-    let c = 0; if (ctx.on('carShadow')) for (const { v, w, h, slope, d } of items) { if (c >= N || d > 260) continue; A[0].setXYZW(c, v.x, v.y, v.z, v.h); A[1].setXYZW(c, w, v.len / 2, h, slope); A[2].setXYZW(c, night || v.brake ? (v.brake ? 16 : 6) * Math.max(0.2, G.uLamp.value) : 0, v.hero ? 1 : 0, 0, 0); c++; }
+    let c = 0; if (ctx.on('carShadow')) for (const { v, w, h, slope, d } of items) { if (c >= N || d > 260) continue; A[0].setXYZW(c, v.x, v.y, v.z, v.h); A[1].setXYZW(c, w, v.len / 2, h, slope); A[2].setXYZW(c, night || v.brake ? (v.brake ? 16 : 6) * Math.max(0.2, G.uLamp.value) : 0, v.hero && !v.w ? 1 : 0, 0, 0); c++; }
     g.instanceCount = c; mesh.visible = c > 0; for (const a of A) a.needsUpdate = true;
   } };
 }

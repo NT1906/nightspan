@@ -9,7 +9,7 @@ export function createGame(host) {
   const game = {
     features: [], modes: [], mode: null, actors: [], marks: [], // marks: minimap markers {x, z, color, r}
     paused: false, inputLock: false, timeScale: 1, clock: 0,
-    tune: { power: 1, top: 1, grip: 1, brake: 1, boost: 0, turn: 1.7 }, // multipliers for the player's car; boost = extra acceleration in m/s2
+    tune: { power: 1, top: 1, grip: 1, brake: 1, boost: 0, turn: 1.7, lean: 1, pull: 0 }, // multipliers for the player's car; boost = extra acceleration in m/s2
     store, guard,
     on(ev, f) { (subs.get(ev) || subs.set(ev, new Set()).get(ev)).add(f); return () => subs.get(ev).delete(f); },
     emit(ev, d) { for (const f of subs.get(ev) || []) guard(`event ${ev}`, () => f(d)); },
@@ -27,6 +27,6 @@ export function createGame(host) {
     removeActor(a) { a.gone = true; const i = game.actors.indexOf(a); if (i >= 0) game.actors.splice(i, 1); if (a.h) host.scene.remove(a.h.root); },
     syncActors(dt) { for (const { s, h } of game.actors) { s.y = groundY(s.x, s.z); s.pitch = Math.abs(s.z) < 900 ? Math.atan(deckSlope(s.z) * -Math.cos(s.h)) : 0; s.wheel += (s.v / 0.36) * dt; s.vx ??= 0; s.vz ??= 0; h?.sync(s, dt); } },
   };
-  const steer = () => { game.tune.turn = { calm: 1.35, quick: 2.2 }[game.settings.steering] || 1.7; }; steer(); game.on('setting', ({ k }) => { if (k === 'steering') steer(); });
-  return Object.defineProperties(game, Object.getOwnPropertyDescriptors(host));
+  const steer = () => { game.tune.turn = ({ calm: 1.35, quick: 2.2 }[game.settings.steering] || 1.7) * (game.spec?.tune.turn || 1); }; game.on('setting', ({ k }) => { if (k === 'steering') steer(); }); game.on('car', steer);
+  Object.defineProperties(game, Object.getOwnPropertyDescriptors(host)); steer(); return game;
 }

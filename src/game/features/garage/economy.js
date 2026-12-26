@@ -1,6 +1,7 @@
 // Every number of the progression in one place (pure). Credits come from driving (points * RATE) and from 'award' events; nothing costs real money.
 // Balance: a bot weaving through the real traffic earns 200 to 340 credits a minute, a beginner who hardly takes risks far less, races and pursuits pay on top. So the
 // first upgrade comes after 3-5 minutes and the whole list (TOTAL, 57,500) after about four hours.
+import { CARS } from '../../../../shared/cars.js';
 export const RATE = 0.2; // credits per banked point
 
 export const PAINTS = [ // graphite is the car's original paint; the first four are free
@@ -26,7 +27,7 @@ export const upgradeOf = (id) => byId(UPGRADES, id);
 // Whatever is in localStorage (nothing, an old version, edited by hand) becomes a valid profile.
 export function loadProfile(raw) {
   const r = raw && typeof raw === 'object' ? raw : {}, arr = (v) => (Array.isArray(v) ? v : []), free = (l) => l.filter((p) => !p.price).map((p) => p.id), have = (l, v) => l.filter((p) => !p.price || arr(v).includes(p.id)).map((p) => p.id);
-  const p = { credits: int(r.credits), paints: have(PAINTS, r.paints), finishes: have(FINISHES, r.finishes), paint: r.paint, finish: r.finish, levels: {} };
+  const p = { credits: int(r.credits), paints: have(PAINTS, r.paints), finishes: have(FINISHES, r.finishes), paint: r.paint, finish: r.finish, car: CARS.some((c) => c.id === r.car) ? r.car : CARS[0].id, levels: {} };
   if (!p.paints.includes(p.paint)) p.paint = free(PAINTS)[0]; if (!p.finishes.includes(p.finish)) p.finish = free(FINISHES)[0];
   for (const u of UPGRADES) p.levels[u.id] = Math.min(LEVELS, int(r.levels?.[u.id]));
   return p;

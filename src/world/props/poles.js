@@ -34,20 +34,24 @@ function sigHead(k, x, y, z, lod) { // three aspects facing -z
 function mast(L, lanes, lod) { // pole at origin, arm +x, faces -z
   const k = new Kit(), s = lod ? 5 : 10, tipY = 6.55; k.mat(0x4f5453, 0.5, 0.5, 0, 1); k.cyl(0.15, 0.1, 6.4, 0, 0, 0, s, true);
   const arm = [], rad = []; for (let i = 0; i <= 6; i++) { const u = i / 6; arm.push([L * u, 6.0 + (tipY - 6.0) * (1 - (1 - u) ** 2.2), 0]); rad.push(0.085 - 0.045 * u); } k.tube(arm, rad, lod ? 4 : 8);
-  if (!lod) { k.lathe([[0.27, 0], [0.27, 0.05], [0.2, 0.09], [0.19, 0.55], [0.155, 0.66]], 0, 0, 0, 12).box(0.3, 0.34, 0.3, 0, 5.84, 0, 0.03).ball(0.1, 0, 6.4, 0, 8, 5, 1, 0.5, 1); k.mat(0x9a9d9a, 0.5, 0.5).box(0.38, 0.62, 0.3, -0.02, 0.95, 0.27, 0.02); }
+  if (!lod) { k.lathe([[0.27, 0], [0.27, 0.05], [0.2, 0.09], [0.19, 0.55], [0.155, 0.66]], 0, 0, 0, 12).box(0.3, 0.34, 0.3, 0, 5.84, 0, 0.03).ball(0.1, 0, 6.4, 0, 8, 5, 1, 0.5, 1); k.mat(0x6f7371, 0.5, 0.5).box(0.38, 0.62, 0.3, -0.02, 0.95, 0.27, 0.02); }
   const armY = (x) => 6.0 + (tipY - 6.0) * (1 - (1 - x / L) ** 2.2);
   for (const x of lanes) { sigHead(k, x, armY(x) - 0.02, -0.12, lod); if (!lod) k.mat(0x4f5453, 0.5, 0.5).box(0.07, 0.3, 0.12, x, armY(x) - 0.15, -0.02); }
   sigHead(k, 0.36, 3.3, -0.1, lod); k.mat(0x4f5453, 0.5, 0.5).box(0.3, 0.05, 0.05, 0.16, 3.65, 0).box(0.3, 0.05, 0.05, 0.16, 2.95, 0);
   return k.build();
 }
-function ped(lod) { // walk / don't walk box at 2.5 m facing -z, offset clear of the pole; push button below
-  const k = new Kit(); k.mat(0x14150f, 0.5, 0.2).box(0.42, 0.44, 0.18, -0.36, 2.3, -0.04, lod ? 0 : 0.02).box(0.2, 0.04, 0.04, -0.12, 2.5, 0); const S = RECT.sign, W = 1 / 16;
-  for (const [i, code] of [[4, 13], [5, 14]]) { k.mat(0xffffff, 0.4, 0, code); k.panel(0.34, 0.34, -0.36, 2.52, -0.134 - (i === 4 ? 0.001 : 0), Math.PI, [S[0] + i * W, S[1], S[2] + i * W, S[3]]); } if (!lod) k.mat(0xd8a21a, 0.5, 0.1).box(0.1, 0.16, 0.07, 0, 1.05, -0.16, 0.015);
-  return k.build();
+// Walk / don't walk box at 2.5 m facing -z, push button below. how: 0 = on the mast at the origin, 1 = on the mast of the crossing street, 28 cm behind, 2 = no mast on this corner: a slim post of its own.
+function ped(lod, how) {
+  const k = new Kit(), px = how === 1 ? 0.2 : 0, pz = how === 1 ? -0.2 : 0, pr = how === 2 ? 0.052 : 0.136, n = lod ? 5 : 10; k.mat(0x14150f, 0.5, 0.2).box(0.42, 0.44, 0.18, -0.36, 2.3, -0.04, lod ? 0 : 0.02);
+  if (how === 2) { k.mat(0x4f5453, 0.5, 0.5).cyl(0.055, 0.05, 2.95, 0, 0, 0, lod ? 5 : 9); if (!lod) k.lathe([[0.13, 0], [0.13, 0.03], [0.08, 0.06], [0.075, 0.3], [0.056, 0.36]], 0, 0, 0, 10).ball(0.055, 0, 2.95, 0, 8, 4, 1, 0.6, 1); }
+  k.mat(0x4f5453, 0.5, 0.5); for (const y of [2.38, 2.66]) { k.rod([-0.2, y, -0.03], [px, y, pz], 0.024, lod ? 3 : 6); if (!lod) k.cyl(pr + 0.012, pr + 0.012, 0.05, px, y - 0.025, pz, n); }
+  if (!lod) { k.mat(0x0c0d0c, 0.6, 0.1).box(0.44, 0.02, 0.12, -0.36, 2.735, -0.17).box(0.015, 0.4, 0.1, -0.57, 2.33, -0.17).box(0.015, 0.4, 0.1, -0.15, 2.33, -0.17); k.mat(0x3a3d3c, 0.5, 0.4).box(0.3, 0.32, 0.012, -0.36, 2.36, 0.054, 0.004); }
+  const S = RECT.sign, W = 1 / 16; for (const [i, code] of [[4, 13], [5, 14]]) { k.mat(0xffffff, 0.4, 0, code); k.panel(0.34, 0.34, -0.36, 2.52, -0.134 - (i === 4 ? 0.001 : 0), Math.PI, [S[0] + i * W, S[1], S[2] + i * W, S[3]]); }
+  if (!lod) k.mat(0xd8a21a, 0.5, 0.1).box(0.1, 0.16, 0.07, px, 1.05, pz - pr - 0.02, 0.015).mat(0x8d9190, 0.35, 0.8).ball(0.022, px, 1.13, pz - pr - 0.056, 7, 5, 1, 1, 0.5); return k.build();
 }
 export function registerPoles(F, mat, matSig, soft) {
   const T = (n, f, ds, o = {}) => F.type(n, ds.map((d, i) => ({ geo: f(i), mat: o.mat || mat, max: d, cast: i < (o.cast ?? 1), reflect: o.reflect !== false && i < 9 })), { feature: o.f || 'lamps', high: o.high || 9, radius: 2 });
   T('lampCity', cityLamp, [55, 170, 420, 1500]); T('lampBridge', bridgeLamp, [55, 200, 2600]);
-  T('mastA', (l) => mast(7.4, [3.4, 6.8], l), [60, 380], { mat: matSig, f: 'signals' }); T('mastB', (l) => mast(11.6, [4.2, 7.6, 11], l), [60, 420], { mat: matSig, f: 'signals' }); F.type('ped', [{ geo: ped(0), mat: matSig, max: 45 }, { geo: ped(1), mat: soft, max: 165 }], { feature: 'signals', high: 9, radius: 2, fade: true });
+  T('mastA', (l) => mast(7.4, [3.4, 6.8], l), [60, 380], { mat: matSig, f: 'signals' }); T('mastB', (l) => mast(11.6, [4.2, 7.6, 11], l), [60, 420], { mat: matSig, f: 'signals' }); for (const h of [0, 1, 2]) F.type(h ? `ped${h}` : 'ped', [{ geo: ped(0, h), mat: matSig, max: 45 }, { geo: ped(1, h), mat: soft, max: 165 }], { feature: 'signals', high: 9, radius: 2, fade: true });
   F.type('blade', fading((() => { const k = new Kit(); k.mat(0xffffff, 0.45, 0.1, 0.4).panel(1.9, 0.24, 0, 0, -0.015, Math.PI, RECT.name).panel(1.9, 0.24, 0, 0, 0.015, 0, RECT.name); k.mat(0x777777, 0.5, 0.6).box(0.04, 0.12, 0.03, -0.7, 0.1, 0).box(0.04, 0.12, 0.03, 0.7, 0.1, 0); return k.build(); })(), mat, soft, 170), { feature: 'signals', high: 7, radius: 2, fade: true });
 }

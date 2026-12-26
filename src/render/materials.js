@@ -77,7 +77,7 @@ if (uLite < 0.5 && uHLN > 0 && frDist < 140.0 && abs(vFrW.y - uHLPos[0].y) < 12.
   if (nl > FR_NL) frAdd(l, max(nl, 0.0), c, 0.12) }`;
 
 const LIGHT_GLSL = /* glsl */ `
-uniform float uLamp, uLampI, uSunOn, uLite; uniform vec3 uBounce; uniform float uAmbI; uniform vec4 uHLBox; uniform int uHLN; uniform vec4 uHLPos[${MAX_HL}], uHLDir[${MAX_HL}], uHLOcc[${MAX_HL}]; uniform vec3 uHLCol[${MAX_HL}];
+uniform float uLamp, uLampI, uSunOn, uLite; uniform vec3 uBounce, uBounceDir; uniform float uAmbI; uniform vec4 uHLBox; uniform int uHLN; uniform vec4 uHLPos[${MAX_HL}], uHLDir[${MAX_HL}], uHLOcc[${MAX_HL}]; uniform vec3 uHLCol[${MAX_HL}];
 ${LAMP_GLSL}
 float frCity(vec3 p) { return p.z < 0.0 ? smoothstep(-900.0, -960.0, p.z) * smoothstep(-1880.0, -1820.0, p.z) * smoothstep(780.0, 710.0, abs(p.x)) : 0.35 * smoothstep(905.0, 950.0, p.z) * smoothstep(290.0, 240.0, abs(p.x)); }
 float frSkyVis(vec3 p) { return 1.0 - 0.64 * frCity(p) * (1.0 - smoothstep(2.0, 85.0, p.y)); }`;
@@ -90,11 +90,22 @@ float frPcf(sampler2DShadow m, vec3 c, vec2 px) { // 3x3 bilinear taps, tent wei
     + 2.0 * (texture(m, vec3(c.xy + o.xy * px, c.z)) + texture(m, vec3(c.xy + o.zy * px, c.z)) + texture(m, vec3(c.xy + o.yx * px, c.z)) + texture(m, vec3(c.xy + o.yz * px, c.z)))
     + 4.0 * texture(m, c)) / 16.0;
 }
+uniform float uSunSoft;
 float frSunShadow() {
   vec3 a = vDirectionalShadowCoord[0].xyz, b = vDirectionalShadowCoord[1].xyz; vec2 ea = abs(a.xy - 0.5), eb = abs(b.xy - 0.5);
   float wa = 1.0 - smoothstep(0.44, 0.49, max(ea.x, ea.y)), wb = 1.0 - smoothstep(0.46, 0.495, max(eb.x, eb.y)), s = 1.0;
   if (wa < 1.0) { s = 1.0 - 0.85 * frCity(vFrW) * (1.0 - smoothstep(15.0, 90.0, vFrW.y)); if (wb > 0.0) s = mix(s, frPcf(directionalShadowMap[1], vec3(b.xy, b.z + directionalLightShadows[1].shadowBias), 1.0 / directionalLightShadows[1].shadowMapSize), wb); }
-  if (wa > 0.0) s = mix(s, frPcf(directionalShadowMap[0], vec3(a.xy, a.z + directionalLightShadows[0].shadowBias), 1.0 / directionalLightShadows[0].shadowMapSize), wa);
+  if (wa > 0.0) { vec2 px = 1.0 / directionalLightShadows[0].shadowMapSize; vec3 c = vec3(a.xy, a.z + directionalLightShadows[0].shadowBias); float n = frPcf(directionalShadowMap[0], c, px);
+    // Penumbra: the sun is half a degree wide, so an edge blurs over 0.0093 x the distance to what casts it. Lamp posts, trees and cars keep the crisp edge above; whatever stands more than
+    // 14 m towards the sun (walls, roofs) is found with nine taps, and only where they disagree is its distance estimated and the edge drawn with a fixed 16-tap disc of the true size.
+    if (uSunSoft > 0.5 && uLite < 0.5) {
+      const float M = 1.0 / 76.0, Z = 1.0 / 899.0; vec3 e = c - vec3(0.0, 0.0, 14.0 * Z); const mat2 Q = mat2(0.70710678, 0.70710678, -0.70710678, 0.70710678), V = mat2(-0.73736888, 0.67549029, -0.67549029, -0.73736888);
+      vec2 o = vec2(0.6 * M, 0.0); float hit = 1.0 - texture(directionalShadowMap[0], e); for (int i = 0; i < 8; i++) { hit += 1.0 - texture(directionalShadowMap[0], vec3(e.xy + o, e.z)); o = Q * o; }
+      if (hit > 8.99) n = 0.0; else if (hit > 0.01) {
+        float d = 24.0 * hit; for (int i = 0; i < 8; i++) { vec2 q = e.xy + o; d += 40.0 * (1.0 - texture(directionalShadowMap[0], vec3(q, e.z - 20.0 * Z))) + 50.0 * (1.0 - texture(directionalShadowMap[0], vec3(q, e.z - 60.0 * Z))); o = Q * o; }
+        float r = clamp(0.00465 * d / hit, 0.08, 0.6) * M, far = 0.0; o = vec2(1.0, 0.0); for (int i = 0; i < 16; i++) { far += texture(directionalShadowMap[0], vec3(e.xy + o * r * sqrt((float(i) + 0.5) / 16.0), e.z)); o = V * o; }
+        n = (1.0 - max(frPcf(directionalShadowMap[0], e, px) - n, 0.0)) * far / 16.0; } }
+    s = mix(s, n, wa); }
   return s;
 }
 #endif`;
@@ -119,7 +130,7 @@ if (uSunOn > 0.5) { directLight.direction = directionalLights[0].direction; dire
   } } }
 #endif`;
 const CANYON = /* glsl */ `{ float ci = frCity(vFrW), sv = 1.0 - 0.64 * ci * (1.0 - smoothstep(2.0, 85.0, vFrW.y)), hy = max(vFrW.y - 4.0, 0.0); vec3 nw = transpose(frV) * geometryNormal;
-  irradiance = irradiance * (sv * uAmbI) + uBounce * (0.42 * smoothstep(960.0, 890.0, abs(vFrW.z)) * smoothstep(34.0, 24.0, abs(vFrW.x)) * exp(-hy * 0.02) + ci * exp(-hy * 0.055)) * (0.75 - 0.35 * nw.y);
+  irradiance = irradiance * (sv * uAmbI) + uBounce * (0.42 * smoothstep(960.0, 890.0, abs(vFrW.z)) * smoothstep(34.0, 24.0, abs(vFrW.x)) * exp(-hy * 0.02) + ci * exp(-hy * 0.055)) * max(0.75 - 0.35 * nw.y + dot(nw, uBounceDir), 0.1);
   radiance *= sv; 
   #ifdef USE_CLEARCOAT
   clearcoatRadiance *= mix(sv, 1.0, 0.4);
@@ -152,10 +163,24 @@ export function patch(mat, o = {}) {
 export const SKY_GLSL = /* glsl */ `
 uniform sampler2D uSkyMap;
 vec3 frSky(vec3 d) { d = normalize(d); return textureLod(uSkyMap, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5), 0.0).rgb; }`;
-// Texture helper: loads a Poly Haven set from public/assets/tex. sRGB diffuse, linear nor/arm, repeat + anisotropy.
-const loader = new THREE.TextureLoader(), cache = new Map();
+// Texture helper: loads a Poly Haven set from public/assets/tex. sRGB diffuse, linear nor/arm, repeat + anisotropy. The picture is decoded off the main thread before it is uploaded.
+// textureQuality() follows the preset: sharpness at grazing angles (aniso), and square maps no larger than q.texMax (packed sheets, which are not square, stay whole).
+const loader = new THREE.TextureLoader(), cache = new Map(), full = new Map(); let aniso = 8, most = 4096;
+const fit = (img) => { if (img.width <= most || img.width !== img.height) return img; const c = document.createElement('canvas'); c.width = c.height = most; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); return c; };
+fit.differs = (t, img) => t.image.width !== (img.width === img.height ? Math.min(img.width, most) : img.width); let round = 0;
 export function tex(name, srgb = false) {
-  if (!cache.has(name)) { const t = loader.load(`/assets/tex/${name}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache.set(name, t); }
+  if (!cache.has(name)) {
+    const t = new THREE.Texture(), M = THREE.DefaultLoadingManager, key = `decode ${name}`; // stays at version 0 until the picture is ready to upload
+    loader.load(`/assets/tex/${name}.jpg`, ({ image }) => { const go = () => { full.set(t, image); t.image = fit(image); t.needsUpdate = true; M.itemEnd(key); }; M.itemStart(key); if (image.decode) image.decode().then(go, go); else go(); });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache.set(name, t);
+  }
   return cache.get(name);
+}
+export function textureQuality(renderer, q) {
+  const gl = renderer.getContext(), ext = gl.getExtension('EXT_texture_filter_anisotropic'), was = aniso, max = q.texMax || 4096, resize = most !== max; aniso = Math.min(q.aniso || 8, renderer.capabilities.getMaxAnisotropy()); most = max;
+  const jobs = resize ? [...full].filter(([t, img]) => fit.differs(t, img)) : [], my = ++round, next = () => { const j = my === round && jobs.pop(); if (!j) return; const [t, img] = j; t.dispose(); t.image = fit(img); t.needsUpdate = true; setTimeout(next, 40); }; next(); // one at a time: all at once would stop the game
+  for (const t of cache.values()) {
+    if (t.anisotropy !== was || aniso === was) continue; t.anisotropy = aniso; const id = renderer.properties.get(t).__webglTexture; if (id && ext) { renderer.state.bindTexture(gl.TEXTURE_2D, id); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, aniso); }
+  }
 }
 export const texSet = (id) => ({ map: tex(`${id}_diff`, true), normalMap: tex(`${id}_nor`), roughnessMap: tex(`${id}_arm`), aoMap: tex(`${id}_arm`) });

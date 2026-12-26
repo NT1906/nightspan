@@ -31,19 +31,19 @@ const fell = (o, speed, nx, nz, onSmash) => { for (const e of o.mates || [o]) if
 // Returns the hardest solid impact in m/s (0 = none). The path is walked in half-metre steps, so nothing is skipped at any speed.
 export function sweepObstacles(s, x0, z0, onSmash) {
   if (Math.abs(s.z) < 890 && Math.abs(z0) < 890) return 0; // the bridge has nothing inside its rails
-  let dx = s.x - x0, dz = s.z - z0; const D = Math.hypot(dx, dz); if (D > 12) return 0; /* moved by a reset, not driven */ const m = REACH + RAD + 0.1;
+  let dx = s.x - x0, dz = s.z - z0; const D = Math.hypot(dx, dz); if (D > 12) return 0; /* moved by a reset, not driven */ const reach = s.reach || REACH, rad = s.rad || RAD, mass = (s.mass || CAR / 1000) * 1000, m = reach + rad + 0.1;
   gather(Math.min(x0, s.x) - m, Math.min(z0, s.z) - m, Math.max(x0, s.x) + m, Math.max(z0, s.z) + m); if (!near.length) return 0;
   const v0 = Math.hypot(s.vx, s.vz), n = Math.max(1, Math.ceil(D / 0.5)), secs = v0 > 0.5 ? D / v0 : 0; let worst = 0, x = x0, z = z0; dx /= n; dz /= n;
   for (let k = 1; k <= n; k++) {
     x += dx; z += dz; let met = false; const gx = Math.sin(s.h), gz = -Math.cos(s.h);
     for (let q = 0; q < near.length; q++) { const o = near[q];
-      for (let e = REACH; e >= -REACH && !o.down; e -= REACH) {
-        const cx = x + gx * e, cz = z + gz * e; closest(o, cx, cz); let nx = cx - P.x, nz = cz - P.z, d = Math.hypot(nx, nz); const R = RAD + o.r; if (d >= R) continue;
+      for (let e = reach; e >= -reach && !o.down; e -= reach) {
+        const cx = x + gx * e, cz = z + gz * e; closest(o, cx, cz); let nx = cx - P.x, nz = cz - P.z, d = Math.hypot(nx, nz); const R = rad + o.r; if (d >= R) continue;
         if (d > 1e-3) { nx /= d; nz /= d; } else { const v = Math.hypot(s.vx, s.vz) || 1; nx = -s.vx / v || 1; nz = -s.vz / v; d = 0; }
         const into = -(s.vx * nx + s.vz * nz);
         if (!o.solid && Math.hypot(s.vx, s.vz) > Math.max(0.6, o.brk)) { // knocked over: the car pays with a little speed
-          const speed = Math.hypot(s.vx, s.vz), j = (Math.max(into, speed * 0.3) * o.m * 1.3) / (CAR + o.m); s.vx += nx * j; s.vz += nz * j; s.yaw += ((gx * nz - gz * nx) * e * j) / 6; if (o.m > 30) s.hit = Math.max(s.hit, Math.min(0.6, (speed * o.m) / 4000)); fell(o, speed, nx, nz, onSmash); met = true; continue; }
-        x += nx * (R - d); z += nz * (R - d); met = true; const vn = bump(s, gx * e - nx * RAD, gz * e - nz * RAD, nx, nz, 0, 0, 0.12, 0.12, 2); if (vn > 2) { s.hit = Math.max(s.hit, Math.min(1, Math.max(0.4, vn / 10))); worst = Math.max(worst, vn); }
+          const speed = Math.hypot(s.vx, s.vz), j = (Math.max(into, speed * 0.3) * o.m * 1.3) / (mass + o.m); s.vx += nx * j; s.vz += nz * j; s.yaw += ((gx * nz - gz * nx) * e * j) / 6; if (o.m > 30) s.hit = Math.max(s.hit, Math.min(0.6, (speed * o.m) / 4000)); fell(o, speed, nx, nz, onSmash); met = true; continue; }
+        x += nx * (R - d); z += nz * (R - d); met = true; const vn = bump(s, gx * e - nx * rad, gz * e - nz * rad, nx, nz, 0, 0, 0.12, 0.12, 2); if (vn > 2) { s.hit = Math.max(s.hit, Math.min(1, Math.max(0.4, vn / 10))); worst = Math.max(worst, vn); }
       } }
     if (met) { dx = (s.vx * secs) / n; dz = (s.vz * secs) / n; } // the rest of the frame follows the new velocity
   }

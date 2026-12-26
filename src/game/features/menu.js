@@ -1,6 +1,6 @@
 // Start screen, pause menu, settings and controls. Solo starts on the start screen; ?menu=0 and rooms go straight to the road.
 import { spawnPoint, groundY } from '../../../shared/layout.js'; import { createView } from './menu/view.js';
-const cap = (s) => String(s)[0].toUpperCase() + String(s).slice(1), ONOFF = [[true, 'On'], [false, 'Off']], DEF = { volume: 0.7, music: true, units: 'kmh', shake: true, fps: false, steering: 'normal' };
+const cap = (s) => String(s)[0].toUpperCase() + String(s).slice(1), ONOFF = [[true, 'On'], [false, 'Off']], DEF = { volume: 0.7, music: true, units: 'kmh', shake: true, fps: false, steering: 'normal', damage: 'full', city: true };
 export default (game) => {
   const { hud, input, query, root, camera } = game, has = (...n) => game.features.some((f) => n.includes(f.n)), set = (k) => game.settings[k] ?? DEF[k], calm = matchMedia('(prefers-reduced-motion: reduce)'); hud.attach(game);
   let kind = null, took = {}, child = null, wasLocked = false, t = 0, applying = false, cutNext = false;
@@ -40,11 +40,11 @@ export default (game) => {
   };
   const opt = (label, k, values, note, more) => ({ label, note, values, get: () => set(k), set: (v) => game.set(k, v), ...more });
   const settings = () => ({ title: 'Settings', rows: [
-    { label: 'Picture quality', note: 'Lower it if the game does not feel smooth.', values: game.tiers.map((q) => [q, cap(q)]), get: () => game.tier, set: (v) => game.set('quality', v) },
+    { label: 'Picture quality', note: () => (game.tier === 'cinematic' ? 'Heavy: meant for photo mode and strong graphics cards. Expect a low frame rate on a laptop.' : 'Lower it if the game does not feel smooth.'), values: game.tiers.map((q) => [q, cap(q)]), get: () => game.tier, set: (v) => game.set('quality', v) },
     { label: 'Time of day', values: game.envs.map((e) => [e, cap(e)]), get: () => game.envName, set: (v) => game.set('env', v) },
     { label: 'Weather', values: game.weathers.map((w) => [w, cap(w)]), get: () => game.weatherName, set: (v) => game.set('weather', v) },
     { label: 'Volume', note: 'M mutes at any time.', values: Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off']), get: () => Math.round(set('volume') * 10) / 10, set: (v) => game.set('volume', v), ticks: true }, opt('Music', 'music', ONOFF), opt('Speed units', 'units', [['kmh', 'km/h'], ['mph', 'mph']]),
-    opt('Steering', 'steering', [['calm', 'Calm'], ['normal', 'Normal'], ['quick', 'Quick']], 'How sharply the car answers left and right.'), opt('Camera shake', 'shake', ONOFF, 'Turn it off if the motion bothers you.'), opt('Show frame rate', 'fps', ONOFF)] });
+    opt('Steering', 'steering', [['calm', 'Calm'], ['normal', 'Normal'], ['quick', 'Quick']], 'How sharply the car answers left and right.'), opt('Crash damage', 'damage', [['full', 'Looks and handling'], ['looks', 'Looks only'], ['off', 'Off']], 'Backspace or the garage repairs the car.'), opt('City reacts', 'city', ONOFF, 'Solo: smooth driving brings green lights, lit windows and fuller music. A crash hushes it all.'), opt('Camera shake', 'shake', ONOFF, 'Turn it off if the motion bothers you.'), opt('Show frame rate', 'fps', ONOFF)] });
   const controls = () => {
     const cam = has('camera'), rows = [['Accelerate, brake', 'W S', 'RT LT'], ['Steer', 'A D', 'Left stick'], ['Handbrake', 'Space', 'A'], ...(has('garage') ? [['Boost', 'Shift', 'B']] : []), ['Back to the road', 'Backspace', 'Back'], ['Change camera', 'C', 'Y'], ...(cam ? [['Look back', 'B', 'LB'], ['Horn', 'H', 'X'], ['Photo mode', 'F', ''], ['Replay', 'V', '']] : []), ...(game.online || game.modes.some((m) => m.id === 'race') ? [['Start a race', 'R', '']] : []), ...(has('garage') ? [['Garage', 'G', '']] : []), ['Time of day, weather', 'T Y', ''], ['Picture quality, mute', 'Q M', ''], ['Menu', 'Esc P', 'Start']];
     const tb = document.createElement('table'); tb.innerHTML = '<thead><tr><th></th><th>Keyboard</th><th>Gamepad</th></tr></thead>'; const b = tb.createTBody(); for (const [a, k, p] of rows) { const r = b.insertRow(); r.insertCell().textContent = a; for (const l of [k.split(' '), p === 'Left stick' ? [p] : p.split(' ')]) { const c = r.insertCell(); for (const x of l) if (x) { const e = document.createElement('kbd'); e.textContent = x; c.append(e); } } }

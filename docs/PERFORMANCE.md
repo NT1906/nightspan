@@ -1,5 +1,25 @@
 # Performance
 
+## Quality presets, 26 December 2026
+
+Live game on an Apple M1 (8 GB), Chrome, 1440x790 window at pixel density 2, driving downtown in solo mode. "Before" is commit 8067d6c plus the damage and living-city work, measured on the same machine.
+
+| Preset | Before, fps day / night | After, fps day / night | Estimated GPU memory after |
+| --- | --- | --- | --- |
+| Low | 218 / 213 | 219 / 209 | 342 MB |
+| Medium | 87 / 91 | 86 / 88 | 400 MB |
+| High | 74 / 80 | 71 / 81 | 412 MB |
+| Ultra | 22 / 35 | 56-60 / 60-62 | 490 MB |
+| Cinematic (new) | - | 23 / 34 | 664 MB |
+
+- Ultra was slow because it drew 1.5x the pixels per side with 4x multisampling, 4096-pixel shadows and no adaptive resolution. It now draws at 55-100% of that size per side and rebuilds the full picture over several frames. On this machine it runs at 55-60%, and some frames still take about 33 ms.
+- Cinematic is meant for photo mode and stronger graphics cards.
+- Frame rates varied by a few fps between runs. The first reading after a page load can be far too low; discard it.
+- Overcast rain in traffic (chase_overcast, high) costs about 1.3 ms more than commit 8067d6c.
+- Memory is a sum over textures and buffers from `node tools/shot.mjs mem`, not a reading from the driver.
+
+The sections below were measured before the texture work.
+
 Apple M1 (8 GB), Chrome, 1600x900, GPU-synchronised frame times from `tools/shot.mjs perf`. 60 fps needs 16.6 ms.
 
 ## Whole frame, high quality

@@ -15,14 +15,16 @@ float linZ(float d){ return uCam.x * uCam.y / (uCam.y - d * (uCam.y - uCam.x)); 
 vec3 viewPos(vec2 uv, float z){ return vec3((uv * 2.0 - 1.0) * uCam.zw * z, -z); }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
-// The vehicles nearest the camera as oriented boxes: uCarP = (x, y, z, length; 0 = unused), uCarV = (velocity x, z in m/s, forward x, z). Entry 0 is the hero.
+// The vehicles nearest the camera as oriented boxes: uCarP = (x, y, z, length; 0 = unused), uCarV = (last frame's forward x, z, forward x, z), uCarQ = last frame's x, y, z. Entry 0 is the hero.
 export const MAX_CARS = 10;
-export const CARS_GLSL = `uniform vec4 uCarP[${MAX_CARS}], uCarV[${MAX_CARS}];`;
+export const CARS_GLSL = `uniform vec4 uCarP[${MAX_CARS}], uCarV[${MAX_CARS}]; uniform vec3 uCarQ[${MAX_CARS}];`;
 export function createCars(ctx) {
-  const uCarP = { value: Array.from({ length: MAX_CARS }, () => new THREE.Vector4()) }, uCarV = { value: Array.from({ length: MAX_CARS }, () => new THREE.Vector4()) }, near = [], c = ctx.camera.position;
+  const uCarP = { value: Array.from({ length: MAX_CARS }, () => new THREE.Vector4()) }, uCarV = { value: Array.from({ length: MAX_CARS }, () => new THREE.Vector4()) }, uCarQ = { value: Array.from({ length: MAX_CARS }, () => new THREE.Vector3()) }, near = [], c = ctx.camera.position; let was = new Map(), now = new Map();
   const by = (a, b) => (a.hero ? -1 : b.hero ? 1 : (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2);
-  return { uCarP, uCarV, update() {
+  return { uCarP, uCarV, uCarQ, update(dt, fake) { // where each one stood in the last frame; fake: as if it had moved for that many seconds (stills)
     near.length = 0; for (const v of ctx.vehicles) if (v.hero || (v.x - c.x) ** 2 + (v.z - c.z) ** 2 < 8100) near.push(v); near.sort(by);
-    for (let i = 0; i < MAX_CARS; i++) { const v = near[i]; if (!v) { uCarP.value[i].w = 0; continue; } const fx = Math.sin(v.h), fz = -Math.cos(v.h); uCarP.value[i].set(v.x, v.y, v.z, v.len); uCarV.value[i].set(v.vx ?? fx * v.v, v.vz ?? fz * v.v, fx, fz); }
+    for (let i = 0; i < MAX_CARS; i++) { const v = near[i]; if (!v) { uCarP.value[i].w = 0; continue; } const fx = Math.sin(v.h), fz = -Math.cos(v.h), k = v.hero ? 'hero' : v.id === undefined ? v : `${v.type}|${v.id}`; let q = was.get(k); was.delete(k); if (!q || fake || ctx.cut || Math.abs(q.x - v.x) + Math.abs(q.z - v.z) > 8) { const s = fake || (ctx.cut ? 0 : dt); q ||= {}; q.x = v.x - (v.vx ?? fx * v.v) * s; q.z = v.z - (v.vz ?? fz * v.v) * s; q.y = v.y; q.fx = fx; q.fz = fz; }
+      uCarP.value[i].set(v.x, v.y, v.z, v.len); uCarV.value[i].set(q.fx, q.fz, fx, fz); uCarQ.value[i].set(q.x, q.y, q.z); q.x = v.x; q.y = v.y; q.z = v.z; q.fx = fx; q.fz = fz; now.set(k, q); }
+    was.clear(); [was, now] = [now, was];
   } };
 }

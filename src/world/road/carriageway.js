@@ -15,19 +15,19 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
     else { ac = q.y; al = P.x; hw = 9.; xm = abs(q.x) - ha; id = sz * .17 + 77.; inc = step(ac * q.x, 0.); wA = fw.y; wL = fw.x; vec2 t = gA; gA = gL; gL = t; }
   }
   wA = max(wA, .002); wL = max(wL, .002); float aa = abs(ac), nl = hw > 10. ? 3. : 2., la = aa - 1.4, li = clamp(floor(la / 3.4), 0., nl - 1.), lc = la - (li + .5) * 3.4, inl = step(0., la) * step(la, nl * 3.4), sd = sign(ac);
-  float gut = hw - aa, off = 1. - inter;
+  float gut = hw - aa, off = 1. - inter, lodn = smoothstep(.012, .004, fm);
   // ---- resurfacing sections: each picks its own asphalt, tone and damage
   float SL = br ? 60. : 41., sk = al / SL + h12(vec2(id, 3.)), si = floor(sk); vec3 sh = h32(vec2(si + sd * .25 * step(.6, h12(vec2(si, id + 9.))), id)); if (inter > .5) sh = h32(vec2(floor(P.x / 60.), floor(P.y / 50.)) + 3.7);
   float seam = min(fract(sk), 1. - fract(sk)) * SL, layer = br ? step(.72, sh.x) : step(.35, sh.x), age = sh.y, sb = si + (fract(sk) < .5 ? -1. : 1.);
   if (inter < .5) { float so = h32(vec2(sb + sd * .25 * step(.6, h12(vec2(sb, id + 9.))), id)).y; age = mix(age, so, .46 * smoothstep(9., 0., seam * (.55 + 1.1 * n3.g + .9 * n2.g))); } // traffic drags dust and rubber over a joint: the tones run into each other instead of stepping within one pixel
   if (br) age = .25 + .35 * age;
   vec4 A = aggr(P, layer, n2.g, gx, gy); float lodf = smoothstep(.0012, .009, fm), ht = A.b + (n4.r - .5) * .16;
-  alb = vec3(1.02, 1., .97) * mix(.056, br ? .085 : .16, age) * mix(vec3(1.), vec3(1.09, 1.02, .9), n1.b * age) * max(1. + 1.25 * (A.a - 1.), .12) * (1. + .9 * (n1.r - .5)) * (1. + .5 * (n2.r - .5)) * (1. + .3 * (n3.r - .5)) * (1. + .32 * (n4.g - .5));
-  vec2 dn2 = A.rg * mix(.8, 1.1, layer); float rough = .93 - .1 * (1. - age);
+  alb = vec3(.93, 1., 1.07) * mix(.05, br ? .076 : .086, age) * mix(vec3(1.), vec3(1.05, 1.01, .95), n1.b * age) * mix(vec3(.98, 1., 1.03), vec3(1.03, 1., .96), smoothstep(.9, 1.7, A.a)) * max(1. + 1.1 * (A.a - 1.), .12) * (1. + .7 * (n1.r - .5)) * (1. + .55 * (n2.r - .5)) * (1. + .45 * (n3.r - .5)) * (1. + .3 * (n4.g - .5));
+  vec2 dn2 = A.rg * .85; float rough = .93 - .1 * (1. - age);
   // ---- traffic wear: polished wheel tracks, oil strip between them, rubber and drips where cars queue
   float ln = inl * off, stopz = smoothstep(26., 5., xm) * inc, tw = lc + (n2.b - .5) * .35, track = exp(-sq((abs(tw) - .8) / .3)) * ln, oil = exp(-sq(tw / .42)) * ln;
   if (inter > .5) track = .45 * n2.b;
-  alb *= (1. - oil * (.16 + .22 * n3.g + .3 * stopz)) * (1. + track * .13 * age) * (1. - track * .25 * (1. - age)); rough -= track * .13; dn2 *= 1. - .4 * track;
+  alb *= (1. - oil * (.2 + .32 * n3.g + .26 * stopz)) * (1. + track * .16 * age) * (1. - track * .25 * (1. - age)); rough -= track * .17; dn2 *= 1. - .5 * track;
   float skid = step(.82, h12(vec2(si + li * 7., id + sd))) * bar(abs(lc - .1) - .76, .075, wA + .03) * smoothstep(.0, .5, n2.a + stopz * .4 - .42) * (.5 + n3.g) * ln; alb *= 1. - .45 * skid;
   // ---- cracks, sealant, drips from the lane-aligned atlas
   float bump = 0., tar = 0., ck = 0.;
@@ -37,6 +37,12 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
   // ---- utility cuts
   { float cl = br ? 47. : 15., ci = floor(al / cl); vec3 r = h32(vec2(ci * 1.7 + sd * 31., id + 13.)); if (r.x < (br ? .22 : .5) && off > .5) { vec3 r2 = h32(vec2(ci + sd * 5., id + 71.)); vec2 hs = vec2(.35 + r2.x * 1.1, .4 + r2.y * r2.y * 4.), c = vec2(1.6 + hs.x + r.y * (hw - 4.4 - 2. * hs.x), (ci + .5) * cl + (r.z - .5) * (cl - 9.)), q = abs(vec2(aa, al) - c) - hs; float s = max(q.x, q.y) + (n3.b - .5) * .05, w = max(wA, wL);
       float in_ = clamp(.5 - s / w, 0., 1.); alb = mix(alb, alb * (r2.z < .6 ? .5 : 1.3) + (r2.z < .6 ? .006 : 0.), in_ * .8); rough = mix(rough, .86, in_); ck *= 1. - in_; tar = max(tar * (1. - in_), bar(s, .035, w) * smoothstep(.25, .45, n3.g + .1) * .9); bump -= in_ * .15 * (r.z - .3); } }
+  // ---- shallow potholes with ravelled rims in the wheel tracks and along the gutter joint. They hold the last of the water.
+  float hgt = 0., pot = 0.;
+  if (!br && off > .5 && rdFx.y > .5 && fm < .25) { float ci = floor(al / 27.); vec3 r = h32(vec2(ci + sd * 43., id + 29.)); if (r.x < .34) { vec2 rs = vec2(.2 + .2 * r.y, .24 + .42 * r.z), c = vec2(r.z < .3 ? hw - .72 : 1.4 + 3.4 * floor(r.y * 7.93 * nl / 8.) + (r.z < .65 ? .9 : 2.5), (ci + .25 + .5 * fract(r.y * 9.7)) * 27.); vec2 q = (vec2(aa, al) - c) / rs; float s = length(q);
+      if (s < 2.4) { s += (n3.b - .5) * .8 + (n4.r - .5) * .7 + (ht - .5) * .25; pot = smoothstep(1.02, .92, s) * (1. - tar); float rav = smoothstep(1.8, 1., s) * (1. - pot); hgt -= .03 * smoothstep(1.04, .8, s) * (1. - tar);
+        vec4 g = textureGrad(uAsp, vec3(P * .3 + .71, 0.), gx * .3, gy * .3); vec3 bed = mix(vec3(.05, .047, .043), vec3(.125, .123, .119), smoothstep(.45, .7, g.b)) * (.6 + .4 * g.a / .35) * (.7 + .6 * n4.b); // the coarse layer below, with crumbs and dust in it
+        alb = mix(alb * max(1. + (A.a - 1.) * .7 * rav, .2) * (1. - .2 * rav), bed, pot) * (1. - .6 * smoothstep(.72, .96, s) * pot); dn2 = mix(dn2 * (1. + .5 * rav), (g.rg * 2. - 1.) * 1.5, pot); rough = min(rough + .1 * pot, 1.); ck *= 1. - pot; } } }
   tar = max(tar, bar(seam, .022, wL) * off * smoothstep(.35, .5, n3.a + .05)); if (aa > 1. && !br) tar = max(tar, 0.);
   alb = mix(alb, vec3(.014, .0145, .016), tar * .92); rough = mix(rough, mix(.68, .44, smoothstep(.5, 1., uLamp)), tar); dn2 *= 1. - .8 * tar; // weathered tar: below .6 a low sun flares on every seam; under lamps it may shine
   // ---- ironwork, joints
@@ -51,9 +57,11 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
     vec2 g = vec2(gut - .24, (fract(al / 24. + .37) - .5) * 24.); if (abs(g.y) < .6 && gut < .6) { solid = max(solid, bar(g.x, .21, wA) * bar(g.y, .4, wL)); hole = max(hole, bar(g.x, .17, wA) * bar(g.y, .36, wL) * pulse(g.y, .075, .5, wL)); }
   }
   // ---- concrete gutter
-  float gc = br ? 0. : clamp((.44 - gut) / wA + .5, 0., 1.) * step(0., xm) * (1. - solid);
-  if (gc > 0.) { float j = bar(fract(al / 3.) * 3. - 1.5, .008, wL); alb = mix(alb, vec3(.21, .2, .185) * (.55 + .7 * n3.r) * mix(.6, 1., A.a * .6 + .4) * (1. - .7 * j) * (.55 + .45 * smoothstep(.0, .3, gut)), gc); rough = mix(rough, .85, gc); dn2 *= 1. - .6 * gc; }
-  alb *= 1. - .35 * smoothstep(.9, .0, gut) * off * (1. - gc); // silt and shade against the kerb
+  float gc = br ? 0. : clamp((.44 + (n4.r - .5) * .05 * lodn - gut) / wA + .5, 0., 1.) * step(0., xm) * (1. - solid);
+  if (gc > 0.) { float j = bar(fract(al / 3.) * 3. - 1.5, .008, wL), jh = h12(vec2(floor(al / 3. + .5), id)); alb = mix(alb, vec3(.185, .182, .174) * (.72 + .4 * jh) * (.6 + .6 * n3.r) * max(1. + .8 * (A.a - 1.), .3) * (1. - .7 * j), gc); rough = mix(rough, .85, gc); dn2 *= 1. - .5 * gc; }
+  if (off > .5) { float sl = smoothstep(1.7, .0, gut + (n3.g - .5) * 1.1); alb *= 1. - .3 * sl * (1. - gc); if (!br) alb *= 1. - .5 * bar(gut - .46 - (n4.g - .5) * .04, .012, wA) * step(0., xm); // open joint
+    if (gut < 1.1 && fm < .25) { float di = smoothstep(.3, .75, sl * .62 + (n2.r - .5) * 1.1 + (n3.a - .5) * .5 + .3 * smoothstep(.35, .0, gut)) * (1. - solid * .7); vec4 g = textureGrad(uAsp, vec3(P * .23 + .37, 0.), gx * .23, gy * .23); float st = smoothstep(.56, .74, g.b + (di - .75) * .35) * di; // washed-in silt with loose gravel lying on it
+      alb = mix(alb, vec3(.082, .073, .06) * (.6 + .8 * n4.g), di * .75); alb = mix(alb, vec3(.17, .165, .155) * (.5 + .5 * g.a / .35), st * .85); dn2 = mix(dn2, (g.rg * 2. - 1.) * 1.1, max(st, di * .5)); rough = mix(rough, .95, di); hgt += .003 * st; } }
   // ---- paint
   float mw = 0., my = 0.;
   if (rdFx.z > .5 && inter < .5) {
@@ -66,19 +74,25 @@ void frRoad(inout vec3 alb, inout vec3 emi) {
     bool bk = wide && aa > 11.68; if (bk) { float dir = br || abs(ac) > 0. ? -sd : 1.; gu = vec2((aa - 12.35) / 1.1 + .5, .5 + (fract(al / 45.) - .5) * 45. / 2.6 * dir); cell = 3.; }
     if ((bk || inc > .5) && gu.x > 0. && gu.x < 1. && gu.y > 0. && gu.y < 1. && inl + float(bk) > .5) mw += textureGrad(uGly, vec2((gu.x + cell) * .25, gu.y), vec2(gA.x / 5., gL.x / 3.8), vec2(gA.y / 5., gL.y / 3.8)).r;
     mw = min(mw, 1.); my = min(my, 1.) * (1. - mw); float mk = mw + my, wear = clamp(.25 + .75 * n2.b + .35 * track + (n3.b - .5) * .7 - (br ? .22 : .1), 0., 1.);
-    mk *= 1. - .92 * smoothstep(.62, .95, wear * .75 + ht * mix(.55, .35, lodf) + ck * .5 + (n4.a - .5) * .7); mk *= (1. - solid) * (1. - tar * .8);
-    vec3 pc = (my > mw ? vec3(.66, .4, .045) : vec3(.6, .6, .565)) * mix(.5, 1., n3.g) * (.8 + .4 * n4.b) * mix(.75, 1., smoothstep(.1, .5, ht)); alb = mix(alb, pc, mk); rough = mix(rough, .62, mk); dn2 *= 1. - .55 * mk; bump += .14 * mk; rdMark = mk;
+    mk *= 1. - .92 * smoothstep(.62, .95, wear * .75 + ht * mix(.8, .35, lodf) - .12 * (1. - lodf) + ck * .6 + pot + (n4.a - .5) * .6); mk *= (1. - solid) * (1. - tar * .8);
+    vec3 pc = (my > mw ? vec3(.66, .4, .045) : vec3(.6, .6, .565)) * mix(.5, 1., n3.g) * (.8 + .4 * n4.b) * mix(.75, 1., smoothstep(.1, .5, ht)); alb = mix(alb, pc, mk); rough = mix(rough, .62, mk); dn2 *= 1. - .55 * mk; bump += .14 * mk; hgt += .0035 * mk; rdMark = mk;
   }
   if (solid > 0.) { alb = mix(alb, mc, solid); metal = solid * .75; rough = mix(rough, .42 + .25 * n3.g, solid); dn2 = mix(dn2, mN + dn2 * .15, solid); ht = mix(ht, .5, solid); alb *= 1. - .95 * hole; metal *= 1. - hole; }
+  if (solid < 1.) alb *= mix(vec3(.94, .93, .91), mix(vec3(1.03, .99, .93), vec3(.78, .8, .83), smoothstep(.32, .68, n1.b + (n2.a - .5) * .4)), 1. - solid); // years of traffic film and sun: broad warm and cool fields
+  hgt += .003 * tar; vec2 dh = vec2(dFdx(hgt), dFdy(hgt)); /* outside the branch: derivatives need the whole pixel quad */
+  if (lodn > 0.) { float dt = gx.x * gy.y - gx.y * gy.x; dh = vec2(dh.x * gy.y - dh.y * gx.y, dh.y * gx.x - dh.x * gy.x) / (abs(dt) < 1e-12 ? 1e-12 : dt); dn2 -= dh * min(1., .7 / max(length(dh), 1e-4)) * lodn; } // edges of paint, sealant and holes catch the light
   // ---- water: level against aggregate height decides between a smooth film and wet stones poking out
-  float wet = uWet, pud = (n2.r - .5) * 1.5 + (n1.g - .5) * 1.1 + (n3.b - .5) * .3, lvl = (wet * (br ? .94 : .66) - .37) + .26 * track + pud * (br ? .55 : .9) + ck * .35 - tar * .1 - bump * 1.4 + (br ? .3 * smoothstep(1.6, .0, gut) : .75 * smoothstep(1.1, .0, gut)) + (inter > .5 ? .06 : 0.) - hole * 2.;
-  float film = smoothstep(-.22, .24 + lodf * .1, lvl - (ht - .5) * mix(1.8, 1.1, lodf)) * smoothstep(.02, .3, wet), deep = smoothstep(.32, .72, lvl) * smoothstep(.1, .5, wet), damp = smoothstep(0., .35, wet) * (.75 + .25 * film);
-  alb *= mix(1., mix(mix(.46, br ? .1 : .27, film), .66, rdMark), damp * (1. - metal * .6)); alb = mix(alb, alb * vec3(.8, .78, .72) + vec3(.002, .0019, .0015), deep * .6);
+  float wet = uWet, pud = (n2.r - .5) * 1.5 + (n1.g - .5) * 1.1 + (n3.b - .5) * .3, lvl = (wet * (br ? .94 : .66 + .12 * uRain) - .37) + mix(-.12, .22, smoothstep(.45, .95, wet)) * track * (1. - pot) + .9 * pot + pud * (br ? .55 : .9) + ck * .35 - tar * .1 - bump * 1.4 + (br ? .3 * smoothstep(1.6, .0, gut) : (.3 + 1.1 * smoothstep(.3, .75, n2.r * .55 + n1.r * .5)) * smoothstep(1.9, .1, gut)) + (inter > .5 ? .06 : 0.) - hole * 2.;
+  float film = smoothstep(-.22, .24 + lodf * .1, lvl - (ht - .5) * mix(1.8, 1.1, lodf)) * smoothstep(.0, .14, wet), deep = smoothstep(.32, .72, lvl) * smoothstep(.04, .25, wet);
+  float hold = clamp(.24 + .5 * track + .22 * (1. - aa / hw) + (n2.a - .5) * .5 + (n3.r - .5) * .3 + (ht - .5) * .25 * (1. - lodf) - .5 * ck - .4 * smoothstep(1.4, .0, gut) - .5 * pot, .04, .6); // how early this spot dries: tyres and the crown first, cracks and the gutter last
+  float damp = max(smoothstep(hold - .26, hold + .14, wet) * smoothstep(0., .08, wet), film), gloss = max(smoothstep(hold - .14, hold + .4, wet) * (.8 + .2 * film), film); // it darkens well before it shines
+  alb *= mix(1., mix(mix(.54, br ? .16 : .66, film), .7, rdMark), damp * (1. - metal * .6)) * (1. + .3 * track * damp); alb = mix(alb, alb * vec3(.88, .87, .83) + vec3(.003, .0029, .0026), deep * .6);
+  emi += alb * damp * (uFogColor * .45 + uLamp * vec3(.05, .043, .036)) * (br ? .4 : 1.); // light bounced about between wet surfaces: the stones stay readable under the film
   float rk = 0., sm = .0055 + .009 * (1. - deep); vec2 und = (n3.ga - .5) * .012 * (1.1 - deep) + (n2.gb - .5) * .005;
-  if (rdFx.x > .01) { float rf = smoothstep(.02, .005, fm) * smoothstep(25., 8., dist); rk = rdFx.x * film; sm += .005 * rk * (1. - rf); if (rf > .01) und += ripples(P, uTime) * .08 * rk * rf * (.5 + .5 * deep); } // rings too small for the pixel become roughness
+  if (rdFx.x > .01) { float rf = smoothstep(.02, .005, fm) * smoothstep(25., 8., dist); rk = rdFx.x * film; sm += .005 * rk * (1. - rf); if (rf > .01) und += ripples(P, uTime) * .11 * rk * rf * (.5 + .5 * deep); } // rings too small for the pixel become roughness
   vec2 nn = mix(dn2 * mix(1., .62, damp), und + dn2 * (br ? .07 : .24) * (1. - deep) * (1. - deep) * (1. - .7 * lodf), film); rdNw = normalize(rdNg + vec3(nn.x, 0., nn.y));
-  float dryA = sq(rough), wetA = mix(.17, .042, damp); // slope spread of the film
-  rdA = mix(mix(dryA, wetA + .045 * lodf, damp), sm + lodf * .014 * (1. - deep), film); rdA = mix(rdA, max(rdA, .12), metal * (1. - film));
+  float dryA = sq(rough), wetA = mix(.06, .03, uRain) + .045 * lodf; // slope spread of the film
+  rdA = dryA * pow(wetA / dryA, gloss); rdA *= pow((sm + lodf * .014 * (1. - deep)) / rdA, film); rdA = mix(rdA, max(rdA, .12), metal * (1. - film)); // blended by ratio, so a drying edge fades instead of stepping
   rdRough = sqrt(max(rdA, .055)); rdF0 = mix(.04, .022, film); rdMetal = metal * (1. - .5 * film); rdFilm = film; rdSO = mix(mix(1., .55 + .45 * smoothstep(.1, .5, ht), 1. - lodf), 1., film) * (1. - hole); 
   if (rdMark > .02 && uLamp > .05) emi += rdRetro(vFrW) * alb * rdMark * 3.2;
 }`;

@@ -78,3 +78,25 @@ Not covered: popping and temporal flicker cannot be judged from stills.
 | Box buildings, bare streets, coarse asphalt, lamps without arms | buildings, props, road | fixed |
 | Box traffic | cars | open (1) |
 | Orange, timber-like tower wash; cable collar hanging in front of the concrete | qa | fixed / replaced by a crude plate (22) |
+
+## Living city, damage and new cars (2026-12-26)
+
+Checked live: six people jumped clear on a busy pavement and none was ever inside the car; drivers honk and swerve; crossings held green never show green both ways and always pass through amber; all modes start and stop; two players in one room.
+
+Cost against commit 8067d6c, measured in turns at 1600x900, high, on battery: 0 to 0.4 ms on the bridge, 0.1 to 1.1 ms in the city. City frames sit at 16-17.6 ms there, so adaptive resolution steps in more often.
+
+Known flaws: pigeons and people are simple up close; the new cars have plainer paint and cabins than the coupe; a person squeezed between the car and a wall can be pushed into the wall.
+
+## Textures and lighting (2026-12-26)
+
+Compared from identical cameras by day, at night, at dusk and in rain; six pairs are in `docs/shots/textures.jpg`. Checked on the production build: no browser errors, race, time trial and pursuit start and stop, and two players in one room see each other. 60 automated tests pass. The map has no tunnel, so none was tested.
+
+Fixed during the checks: camouflage-like damp patches, near-black wet roads, blurred waterfront paving, glowing paint on the two built cars, smeared shadows, broken reflections on towers, a pale fringe around the moving car, white leaves in wet daylight, and a 2.5 s freeze when switching to low (now 0.24 s).
+
+Known limits:
+- Faces are still stylised. Water, spray and splashes did not change, and the distant skyline barely did.
+- Shop fronts still look patchy right up close.
+- Ultra by day has occasional long frames. Shimmer in motion was only spot-checked.
+- 54 of the new pedestrian signal posts have no collision.
+- Textures are WebP, not KTX2: no encoder was installed. KTX2 would mainly save GPU memory.
+- WebGPU was considered and left out: the materials are GLSL patches and would need rewriting.

@@ -17,7 +17,7 @@ export function createAudio() {
   addEventListener('keydown', start, true); addEventListener('pointerdown', start, true); document.addEventListener('visibilitychange', level);
   const ui = (e) => { if (mx && !silent() && e.target?.closest?.('button,[role=button],select,input,a')) mx.event('click'); };
   document.addEventListener('click', ui); addEventListener('keydown', (e) => { if (mx && game?.inputLock && !silent() && !game.replay && !game.photo && !e.repeat && /^(Arrow|Enter|Escape)/.test(e.code)) mx.event('click'); }, true);
-  function attach(g) { game = g; for (const n of ['hit', 'smash', 'siren', 'boost', 'race', 'thunder', 'score', 'award', 'pause']) g.on(n, (d) => mx?.event(n, d || {})); g.on('setting', ({ k }) => { if (k === 'volume') level(); }); }
+  function attach(g) { game = g; for (const n of ['hit', 'smash', 'siren', 'boost', 'race', 'thunder', 'score', 'award', 'pause', 'honk', 'birds']) g.on(n, (d) => mx?.event(n, d || {})); g.on('setting', ({ k }) => { if (k === 'volume') level(); }); }
   if (!new URLSearchParams(location.search).has('bench')) prepare(); // the fixed benchmark pictures stay silent
   return {
     toggle() { muted = !muted; level(); return muted; }, get muted() { return muted; }, get context() { return c; }, get mixer() { return mx; },

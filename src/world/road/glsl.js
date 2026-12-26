@@ -14,8 +14,9 @@ float pint(float x, float p, float d) { float k = x / p; return (floor(k) * d + 
 float pulse(float x, float p, float d, float w) { return clamp((pint(x + w * .5, p, d) - pint(x - w * .5, p, d)) / w, 0., 1.); }
 // Aggregate detail with two random offsets chosen by low-frequency noise: no visible repeat.
 vec4 aggr(vec2 P, float layer, float k, vec2 gx, vec2 gy) {
-  k *= 9.; float i = floor(k), f = k - i; vec4 a = textureGrad(uAsp, vec3(P * .5 + sin(vec2(3.1, 7.3) * i) * 3., layer), gx * .5, gy * .5), b = textureGrad(uAsp, vec3(P * .5 + sin(vec2(3.1, 7.3) * (i + 1.)) * 3., layer), gx * .5, gy * .5);
-  vec4 c = mix(a, b, smoothstep(.25, .75, f - .3 * (a.b - b.b))); c.rg = c.rg * 2. - 1.; c.a /= .35; return c; }
+  k *= 9.; float i = floor(k), f = k - i, px = max(length(gx), length(gy)); vec4 c = textureGrad(uAsp, vec3(P * .5 + sin(vec2(3.1, 7.3) * i) * 3., layer), gx * .5, gy * .5);
+  if (px < .06 && f > .08) { vec4 b = textureGrad(uAsp, vec3(P * .5 + sin(vec2(3.1, 7.3) * (i + 1.)) * 3., layer), gx * .5, gy * .5); c = mix(c, b, smoothstep(.25, .75, f - .3 * (c.b - b.b)) * smoothstep(.06, .04, px)); } // far off both are the same grey
+  c.rg = c.rg * 2. - 1.; c.a /= .35; return c; }
 vec2 rippleL(vec2 P, float c, float t, float s) {
   vec2 q = P / c, i = floor(q), f = q - i - .5; float ph = h12(i + s), tt = t * 2.3 + ph, k = floor(tt); tt -= k; vec3 h = h32(i + s + k * vec2(7.7, 3.1)); if (h.z > rdFx.w) return vec2(0.);
   vec2 d = f - (h.xy - .5) * .45; float r = length(d), x = r - tt * .5; return d / max(r, .02) * sin(x * 42.) * exp(-x * x * 170.) * (1. - tt) * (1. - tt) * smoothstep(.5, .38, r); }
@@ -66,6 +67,8 @@ export function wetPatch(mat, shared, o) {
   patch(mat, { ...o, uniforms: { ...shared, rdMirMat: G.uRoadReflMat, rdRes: G.uRes, ...o.uniforms }, defs: `#define RD_TAPS ${o.taps || 9}\n#define RD_STEP ${o.taps === 7 ? 0.25 : 0.15}\n${COMMON}\n${o.low ? LOW : ''}\n${RETRO}\n${o.defs}`,
     color: `float rdPa = max(length(dFdx(normalize(vFrW - cameraPosition))), 1e-5);\n${o.color}`, rough: 'roughnessFactor = max(rdRough, .2); metalnessFactor = rdMetal;', normal: 'normal = normalize((viewMatrix * vec4(rdNw, 0.)).xyz);' });
   const f = mat.onBeforeCompile, key = mat.customProgramCacheKey(), T = '#include <lights_fragment_end>';
-  mat.onBeforeCompile = (sh, r) => { f(sh, r); if (!sh.fragmentShader.includes(T)) console.warn('road: lights_fragment_end hook missing, mirror disabled'); sh.fragmentShader = sh.fragmentShader.replace(T, `${SPEC(o.low)}\n${T}`); };
-  mat.customProgramCacheKey = () => `${key}|rd${!!o.low}`; return mat;
+  mat.onBeforeCompile = (sh, r) => { f(sh, r); if (!sh.fragmentShader.includes(T)) console.warn('road: lights_fragment_end hook missing, mirror disabled'); sh.fragmentShader = sh.fragmentShader.replace(T, `${SPEC(o.low)}\n${T}`);
+    const E = 'reflectedLight.directSpecular += material.specularColorBlended * (frS0 - frS5) + material.specularF90 * frS5;'; if (!sh.fragmentShader.includes(E)) console.warn('road: highlight hook missing, drying edges will look cut out');
+    sh.fragmentShader = sh.fragmentShader.replace(E, `${E}\nreflectedLight.directSpecular *= smoothstep(.6, .38, material.roughness) * smoothstep(90., 65., frDist);`); }; // patch() drops highlights above roughness .6 and beyond 90 m: fade up to both limits, or a drying road shows them as outlines
+  mat.customProgramCacheKey = () => `${key}|rd2${!!o.low}`; return mat;
 }

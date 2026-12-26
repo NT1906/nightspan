@@ -1,12 +1,12 @@
 // Driving effects: tyre marks, tyre smoke or water, sparks, bits, exhaust flame, lightning. Everything is pooled (four draw calls, only while something is alive) and works for the player and for game.actors.
 import { createMarks } from './effects/marks.js'; import { createParticles, TAILS } from './effects/particles.js'; import { recipes } from './effects/emit.js'; import { createSlip, wheelSlip, shareBudget } from './effects/slip.js'; import { createStorm } from './effects/flash.js'; import { createBodyRain } from './effects/bodyrain.js';
 import { groundY, collideWorld, deckSlope } from '../../../shared/layout.js';
-const MAX = 6, REACH = 130, WHEEL = { x: 0.79, z: 1.527 }, EXHAUST = { x: 0.46, y: 0.222, z: 2.09 }; // cars with effects at once, metres from the camera, rear wheel and exhaust tip offsets
+const MAX = 6, REACH = 130, WHEEL = { x: 0.79, z: 1.527 }; // cars with effects at once, metres from the camera, rear wheel offsets
 export default (game) => {
   const { ctx } = game, marks = createMarks(ctx), parts = createParticles(ctx), make = recipes(parts), drops = createBodyRain(ctx, game), storm = createStorm(), calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'), mem = new WeakMap(), hero = car();
   let now = 0, boost = false, flameT = 0, hits = [], scrape = 0; const live = [], want = [];
   function car() { return { slip: createSlip(), due: 0, px: null, pz: 0, ph: 0, tracks: [marks.track(), marks.track()] }; }
-  const wheel = (s, h, side, x = s.x, z = s.z) => { const sn = Math.sin(h), cs = Math.cos(h), hx = s.wid ? s.wid * 0.42 : WHEEL.x, hz = s.len && s.len !== 4.6 ? s.len * 0.3 : WHEEL.z; P.x = x - sn * hz + cs * hx * side; P.z = z + cs * hz + sn * hx * side; return P; }, P = { x: 0, z: 0 };
+  const wheel = (s, h, side, x = s.x, z = s.z) => { const sn = Math.sin(h), cs = Math.cos(h), own = s === game.car, hx = own ? game.spec.wheel.x : s.wid ? s.wid * 0.42 : WHEEL.x, hz = own ? game.spec.wheel.z : s.len && s.len !== 4.6 ? s.len * 0.3 : WHEEL.z; P.x = x - sn * hz + cs * hx * side; P.z = z + cs * hz + sn * hx * side; return P; }, P = { x: 0, z: 0 };
   // Where the car touches something: another vehicle nearby, else the wall next to its nose or tail. Null when neither is close.
   function contact(s, f, r, cars) {
     if (cars) { let best = 27, o = null; for (const l of [f.cars, f.actors]) for (const c of l) { if (c === s) continue; const d = (c.x - s.x) ** 2 + (c.z - s.z) ** 2; if (d < best) { best = d; o = c; } } if (o) { const d = Math.sqrt(best) || 1, nx = (s.x - o.x) / d, nz = (s.z - o.z) / d; return { x: (s.x + o.x) / 2, z: (s.z + o.z) / 2, nx, nz, metal: 0.5, vx: Math.sin(o.h) * (o.v || 0), vz: -Math.cos(o.h) * (o.v || 0) }; } }
@@ -41,7 +41,7 @@ export default (game) => {
       for (let i = 0; i < n; i++) drive(live[i], live[i].s, sdt, want[i], wet);
       for (const e of hits) crash(e, s, f); hits.length = 0;
       if (Math.hypot(s.vx, s.vz) > 7) { const c = contact(s, f, 1.03, false); if (c) { const vt = Math.abs(s.vx * -c.nz + s.vz * c.nx); scrape += Math.min(1, vt / 32) * (c.metal > 0.5 ? 95 : 16) * sdt; const k = Math.floor(scrape); scrape -= k; if (k && vt > 6) { make.sparks(now, c.x, groundY(s.x, s.z) + 0.45 + 0.15 * Math.random(), c.z, s.vx, s.vz, c.nx, c.nz, k); if (c.metal < 0.5 && Math.random() < 0.5) make.dust(now, c.x, groundY(s.x, s.z) + 0.4, c.z, s.vx, s.vz, 1, 0.09, 0.6); } } }
-      if (boost && s.speed > 1) { flameT += sdt; const sn = Math.sin(s.h), cs = Math.cos(s.h), sl = Math.abs(s.z) < 900 ? deckSlope(s.z) * -cs : 0; for (const k of [-1, 1]) { const q = Math.random(), L = (0.16 + 0.15 * q + 0.35 * Math.exp(-flameT * 5)) * Math.min(1, flameT * 12); make.flame(now, s.x - sn * EXHAUST.z + cs * EXHAUST.x * k, s.y + EXHAUST.y - sl * EXHAUST.z, s.z + cs * EXHAUST.z + sn * EXHAUST.x * k, -sn * L, 0.02 * q, cs * L, 0.034 + 0.008 * q, 4 + 3 * q); } }
+      const EXHAUST = game.spec.exhaust; if (boost && s.speed > 1 && EXHAUST) { flameT += sdt; const sn = Math.sin(s.h), cs = Math.cos(s.h), sl = Math.abs(s.z) < 900 ? deckSlope(s.z) * -cs : 0; for (const k of [-1, 1]) { const q = Math.random(), L = (0.16 + 0.15 * q + 0.35 * Math.exp(-flameT * 5)) * Math.min(1, flameT * 12); make.flame(now, s.x - sn * EXHAUST.z + cs * EXHAUST.x * k, s.y + EXHAUST.y - sl * EXHAUST.z, s.z + cs * EXHAUST.z + sn * EXHAUST.x * k, -sn * L, 0.02 * q, cs * L, 0.034 + 0.008 * q, 4 + 3 * q); } }
       const lamp = Math.min(1, ctx.G.uLamp.value + 0.25); for (let i = 0; i < TAILS; i++) { const c = live[i]?.s, t = parts.tail[i]; if (!c) { t.w = 0; continue; } t.set(c.x - Math.sin(c.h) * 2.3, groundY(c.x, c.z) + 0.72, c.z + Math.cos(c.h) * 2.3, lamp * (c.brake ? 0.42 : 0.11)); }
       marks.update(now); parts.update(now);
     } };

@@ -1,5 +1,5 @@
 // Painted steel / board-marked concrete / timber / cable wrap in ONE shader (picked by vertex attribute aM) so the whole structure stays at a few draw calls.
-import * as THREE from 'three'; import { patch } from '../../render/materials.js'; import { BRIDGE as B } from '../../../shared/layout.js';
+import * as THREE from 'three'; import { patch } from '../../render/materials.js'; import { WALL_GLSL, wallSet } from '../buildings/wallset.js'; import { BRIDGE as B } from '../../../shared/layout.js';
 // Tileable multi-channel value noise with mipmaps: cheaper than arithmetic noise and it antialiases itself with distance.
 export function noiseTexture(S = 256) {
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, d = new Uint8Array(S * S * 4), lat = (n) => Float32Array.from({ length: n * n }, rnd), sm = (t) => t * t * (3 - 2 * t);
@@ -8,14 +8,14 @@ export function noiseTexture(S = 256) {
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
 }
 const DECK = /* glsl */ `float bDeck(float z){ return 4.0 + ${(B.rise / 2).toFixed(2)} * (1.0 + cos(3.14159265 * clamp(z, -900.0, 900.0) / 900.0)); }`;
-export function structureMaterial(uN, uWash, bay, lite = false) { // lite: far members, no bolts / bump / headlights / secondary noise
+export function structureMaterial(renderer, uN, uWash, bay, lite = false) { // lite: far members, no bolts / bump / headlights / secondary noise
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
   return patch(m, {
-    key: (bay ? 'bridgeBay' : 'bridgeStat') + lite, heads: bay && !lite, canyon: false, lamps: bay || !lite, uniforms: { uN: { value: uN }, uWash },
+    key: (bay ? 'bridgeBay' : 'bridgeStat') + lite, heads: bay && !lite, canyon: false, lamps: bay || !lite, uniforms: { ...(lite ? {} : { tW: { value: wallSet(renderer) } }), uN: { value: uN }, uWash },
     vertDefs: `attribute vec4 aE; attribute float aM; varying vec4 vE; varying float vM; ${DECK}`,
     // Close to the shore the deck is only 4 m above the water: squash the truss so it stays clear of it.
     vert: `vE = aE; vM = aM; ${bay ? 'if (position.y < -0.7) { float bk = clamp((bDeck(frW.z) - 2.1) / 8.0, 0.2, 1.0); transformed.y = -0.7 + (position.y + 0.7) * bk; frW = modelMatrix * instanceMatrix * vec4(transformed, 1.0); vFrW = frW.xyz; }' : ''}`,
-    defs: /* glsl */ `varying vec4 vE; varying float vM; uniform sampler2D uN; uniform float uWash; ${DECK} float bRust, bH, bGr; vec4 bA, bB, bS; vec3 bNw;
+    defs: /* glsl */ `varying vec4 vE; varying float vM; uniform sampler2D uN; uniform float uWash; ${DECK} ${lite ? '' : WALL_GLSL} float bRust, bH, bGr; vec3 bPh = vec3(0.0); vec4 bA, bB, bS; vec3 bNw;
       float bLine(float d, float w){ float f = fwidth(d) + 1e-5; return clamp((w - abs(d)) / f + 0.5, 0.0, 1.0) * clamp(w * 2.0 / f, 0.0, 1.0); }`,
     color: /* glsl */ `{
       bNw = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz); vec3 an = abs(bNw); vec2 q = an.y > max(an.x, an.z) ? vFrW.xz : an.x > an.z ? vFrW.zy : vFrW.xy; float wall = 1.0 - smoothstep(0.6, 0.9, an.y);
@@ -27,6 +27,7 @@ export function structureMaterial(uN, uWash, bay, lite = false) { // lite: far m
         c *= 1.0 - 0.22 * smoothstep(0.46, 0.8, str) * smoothstep(0.3, 0.7, bA.b) * wall * smoothstep(0.1, 0.6, vE.w);                                                                        // run-off streaks
         float joint = (exp(-max(eU, 0.0) * 2.2) * 0.3 + exp(-max(eV, 0.0) * 14.0) * 0.1) * step(0.12, vE.w); bRust = (vM > 5.5 ? 0.45 : ${lite ? '0.22' : '1.0'}) * smoothstep(0.7, 0.86, bB.g * 0.55 + bA.b * 0.4 + joint + (str - 0.5) * 0.25);
         c = mix(c, mix(vec3(0.115, 0.048, 0.022), vec3(0.2, 0.085, 0.032), bB.b), bRust * 0.85);
+        ${lite ? '' : `{ vec4 D = wallTex(4.0, q, dFdx(q), dFdy(q), 3.0); float ru = smoothstep(0.3, 0.75, D.w) * smoothstep(0.42, 0.6, bA.b + 0.12 * joint); c *= max(1.0 + (D.x - 1.0) * 1.3, 0.2); c = mix(c, vec3(0.19, 0.078, 0.03) * D.x, ru * 0.85); bRust = max(bRust, ru * 0.8); bPh = an.y > max(an.x, an.z) ? vec3(D.y, 0.0, D.z) : an.x > an.z ? vec3(0.0, D.z, D.y) : vec3(D.y, D.z, 0.0); }`} // photographed paint: scratches, chips, rust runs
         // plate seams + bolt rows on big faces, a single row on slender members; both vanish before they can alias
         float pv = mod(vE.x + 3.0, 6.0) - 3.0, seam = bLine(pv, 0.018) * big, lap = smoothstep(0.34, 0.3, abs(pv)) * big; c *= 1.0 - 0.45 * seam; bH += lap * 0.012 - seam * 0.01;
         ${lite ? '' : `float fb = clamp(1.6 - px * 26.0, 0.0, 1.0); if (fb > 0.0 && vE.z < 900.0) {
@@ -35,16 +36,18 @@ export function structureMaterial(uN, uWash, bay, lite = false) { // lite: far m
         diffuseColor.rgb = c;
       } else if (vM < 1.5) { // concrete: lift joints, panel joints, tie holes, weeping, tidal band
         vec3 c = diffuseColor.rgb * mix(0.74, 1.16, bA.r) * mix(0.9, 1.08, bB.b); float up = smoothstep(0.7, 0.9, bNw.y);
+        ${lite ? '' : `{ vec4 D = wallTex(8.0, q, dFdx(q), dFdy(q), 5.0); c *= max(1.0 + (D.x - 1.0) * 0.8, 0.25) * mix(vec3(1.0), wallHue(D.w), 0.5); bPh = 1.1 * (an.y > max(an.x, an.z) ? vec3(D.y, 0.0, D.z) : an.x > an.z ? vec3(0.0, D.z, D.y) : vec3(D.y, D.z, 0.0)); }`} // the grain of the form boards
+        { float lift = floor((vFrW.y + 1.2) / 2.4), pan = floor((q.x + 2.4) / 4.8); c *= mix(1.0, 0.9 + 0.2 * fract(sin(lift * 12.7 + pan * 4.1) * 437.5), wall); c = mix(c, vec3(0.4, 0.39, 0.36), 0.3 * wall * smoothstep(0.6, 0.8, bS.a) * smoothstep(0.35, 0.7, bA.g)); } // every pour has its own grey; lime weeps from the joints
         float jy = bLine(mod(vFrW.y + 1.2, 2.4) - 1.2, 0.02) * wall, jx = bLine(mod(q.x + 2.4, 4.8) - 2.4, 0.016) * mix(0.8, wall, wall); c *= 1.0 - 0.38 * max(jy, jx); bH -= max(jy, jx) * 0.012;
         vec2 th = vec2(mod(q.x, 1.2) - 0.6, mod(vFrW.y, 1.2) - 0.6); float ff = clamp(1.5 - px * 14.0, 0.0, 1.0); c *= 1.0 - 0.5 * wall * ff * smoothstep(0.045, 0.03, length(th));
-        c *= 1.0 - 0.32 * smoothstep(0.42, 0.85, bS.g) * wall; bRust = smoothstep(0.62, 0.82, bS.b * 0.8 + bA.b * 0.3) * wall * 0.5; c = mix(c, vec3(0.16, 0.085, 0.045), bRust * 0.6);
+        c *= 1.0 - 0.24 * smoothstep(0.42, 0.85, bS.g) * wall; bRust = smoothstep(0.62, 0.82, bS.b * 0.8 + bA.b * 0.3) * wall * 0.5; c = mix(c, vec3(0.16, 0.085, 0.045), bRust * 0.6);
         float tide = vFrW.y + (bB.r - 0.5) * 1.1; c = mix(c, vec3(0.018, 0.024, 0.016), smoothstep(2.1, 0.9, tide) * 0.92); c = mix(c, vec3(0.32, 0.32, 0.29), smoothstep(0.35, 0.0, abs(tide - 2.35)) * 0.25); diffuseColor.rgb = c;
       } else if (vM < 2.5) { diffuseColor.rgb *= mix(0.5, 1.25, bS.r) * mix(0.7, 1.15, bB.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016, 0.02, 0.013), smoothstep(1.9, 0.8, vFrW.y + bB.r)); }
       else if (vM < 3.5) { vec4 cn = texture2D(uN, vE.xy * vec2(0.013, 0.17)); diffuseColor.rgb *= mix(0.88, 1.06, cn.r) * (1.0 - 0.22 * smoothstep(0.5, 0.8, cn.g)); }
     }`,
     rough: /* glsl */ `{ float dk = vFrW.y - bDeck(vFrW.z); if (vM < 0.5 || vM > 5.5) roughnessFactor = mix(0.42, 0.62, bB.r) + bRust * 0.3; else if (vM < 2.5) roughnessFactor = 0.86; else roughnessFactor = 0.45;
       float wt = uWet * mix(0.55, 1.0, smoothstep(0.2, 0.9, bNw.y)) * step(-0.3, dk + step(16.0, abs(vFrW.x)) * 100.0); diffuseColor.rgb *= 1.0 - (vM > 0.5 && vM < 2.5 ? 0.38 : 0.12) * wt; roughnessFactor = mix(roughnessFactor, vM > 0.5 && vM < 2.5 ? 0.38 : 0.2, wt * mix(0.55, 1.0, bA.a)); if (vM > 5.5) metalnessFactor = 0.7; }`,
-    normal: lite ? '' : /* glsl */ `{ vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gr = sign(dt) * (dFdx(bH) * r1 + dFdy(bH) * r2); normal = normalize(abs(dt) * normal + clamp(gr, -abs(dt), abs(dt))); }`,
+    normal: lite ? '' : /* glsl */ `{ vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gr = sign(dt) * (dFdx(bH) * r1 + dFdy(bH) * r2); normal = normalize(abs(dt) * normal + clamp(gr, -abs(dt), abs(dt))); normal = normalize(normal + (viewMatrix * vec4(bPh, 0.0)).xyz * 0.9); }`,
     emissive: /* glsl */ `{ float lit = uWash * uLamp; vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float tz = abs(abs(vFrW.z) - 450.0);
       if (lit > 0.001 && tz < 16.0 && vFrW.y > 5.0) { // floods on the pier, at deck level and on every strut, grazing up the plates
         float vv = vE.w > 0.9 ? vE.y / vE.w : 0.0, y = vFrW.y - vv * vv * 3.0, e = 0.0; ${[[8, 0.5, 9], [21.5, 1.75, 13], [40, 0.95, 14], [91, 0.85, 14], [143, 0.95, 15]].map(([y0, i, f]) => `{ float t = y - ${y0.toFixed(1)}; e += ${i.toFixed(2)} * exp(-max(t, 0.0) / ${f.toFixed(1)}) * smoothstep(-5.0, 11.0, t); }`).join(' ')}

@@ -20,7 +20,7 @@ export function generate(chunkOf) {
     const r = rng(b.seed ^ 0x51ed), bk = blk.get(b.block), S = get(shells, chunkOf(b, bk), Shell), K = get(clutter, chunkOf(b, bk), Shell), D = near.get(b.block) || near.set(b.block, { big: new Inst(), small: new Inst(), b: bk }).get(b.block), y0 = b.y0, seed = Math.floor(r() * 997) + 0.5;
     const eq = (a, c) => Math.abs(a - c) < 0.01, side = [eq(b.z1, bk.inner.z1), eq(b.x1, bk.inner.x1), eq(b.z0, bk.inner.z0), eq(b.x0, bk.inner.x0)]; // S E N W face a street
     const IN = 0.45, F = { x0: b.x0 + (side[3] ? IN : 0), x1: b.x1 - (side[1] ? IN : 0), z0: b.z0 + (side[2] ? IN : 0), z1: b.z1 - (side[0] ? IN : 0) };
-    const st = style(b, r), { fh, gf } = st, n = Math.max(1, Math.round((b.h - gf - 0.8) / fh)), V = (fl) => gf + fl * fh; b.style = st;
+    const st = character(style(b, r), b, bk), { fh, gf } = st, n = Math.max(1, Math.round((b.h - gf - 0.8) / fh)), V = (fl) => gf + fl * fh; b.style = st;
 
     // ---- primitives
     const plain = (col, rough = 0.8, metal = 0, pat = 0, em = 0, kind = 10) => [[1, 0, 1, 1], [1, 0, seed, kind], [...col, 0], [rough, metal, pat, em], [0, 0, 0, 0], [0, 0, 0, gf]];
@@ -51,7 +51,7 @@ export function generate(chunkOf) {
       w(P[0], P[1], [N[0], 0, N[1]]); w(P[2], P[3], [-N[0], 0, -N[1]]); S.quad([[P[0][0], c, P[0][1]], [P[1][0], c, P[1][1]], [P[2][0], c, P[2][1]], [P[3][0], c, P[3][1]]], [0, 1, 0], [[0, 0], [W, 0], [W, t], [0, t]], at); };
     const obox = (e, u0, u1, v0, v1, o0, o1, at) => { const { p, T, N } = e, w = (u, o) => [p[0] + T[0] * u + N[0] * o, p[1] + T[1] * u + N[1] * o], a = y0 + v0, c = y0 + v1, A = w(u0, o1), B = w(u1, o1), C = w(u1, o0), G = w(u0, o0), f = (P, Q, n2, L) => S.quad([[P[0], a, P[1]], [Q[0], a, Q[1]], [Q[0], c, Q[1]], [P[0], c, P[1]]], n2, [[0, v0], [L, v0], [L, v1], [0, v1]], at);
       f(A, B, [N[0], 0, N[1]], u1 - u0); f(B, C, [T[0], 0, T[1]], o1 - o0); f(G, A, [-T[0], 0, -T[1]], o1 - o0); S.quad([[A[0], c, A[1]], [B[0], c, B[1]], [C[0], c, C[1]], [G[0], c, G[1]]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], at); S.quad([[G[0], a, G[1]], [C[0], a, C[1]], [B[0], a, B[1]], [A[0], a, A[1]]], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], at); };
-    const cornice = (e, v) => { const at = plain(st.trim, 0.8), h = st.cor; obox(e, -h * 0.95 * e.c0, e.W + h * 0.95 * e.c1, v - h * 0.45, v + 0.12, -0.1, h * 0.95, at); obox(e, -h * 0.55 * e.c0, e.W + h * 0.55 * e.c1, v - h * 0.95, v - h * 0.45, -0.1, h * 0.55, at); obox(e, -h * 0.25 * e.c0, e.W + h * 0.25 * e.c1, v - h * 1.7, v - h * 1.5, -0.1, h * 0.25, at); };
+    const cornice = (e, v) => { const at = plain(st.trim, 0.8), h = st.cor; obox(e, -h * 0.95 * e.c0, e.W + h * 0.95 * e.c1, v - h * 0.45, v + 0.12, -0.1, h * 0.95, at); obox(e, -h * 0.55 * e.c0, e.W + h * 0.55 * e.c1, v - h * 0.95, v - h * 0.45, -0.1, h * 0.55, plain(st.trim, 0.8, 0, 8)); obox(e, -h * 0.25 * e.c0, e.W + h * 0.25 * e.c1, v - h * 1.7, v - h * 1.5, -0.1, h * 0.25, at); };
 
     // ---- street level: one quad per shop / lobby bay / service unit, plus piers, fascias, awnings, signs
     const ground = (e) => {
@@ -72,7 +72,7 @@ export function generate(chunkOf) {
         else { if (sty === 0) { put(L, e, dx + u0 + dw / 2, 3.3, 0.42, dw + 1.1, 0.14, 1.0, ac, 1); glowQ(e, u0 + dx + dw / 2, 0.02, 1.2, 3, 2.4, [1, 0.72, 0.42], 0.5, 0); } if (lit) put(sm, e, dx + u0 + dw / 2, 2.75, 0.08, 0.28, 0.16, 0.16, [1, 0.75, 0.45], 5, 0, 5); }
         if (ty !== 8) for (const s of [0, 1]) put(sm, e, u0 + (s ? W - ph : ph), top / 2, 0.02, 0.09, top, 0.1, st.frame, 1);
       }
-      for (let k = 0; k <= cnt; k++) { const u = Math.max(ph * 0.5, Math.min(e.W - ph * 0.5, k * uw)), big = tower ? 0.44 : 0.36; put(D.big, e, u, (gf - 0.3) / 2, big / 2, ph * 1.55, gf - 0.3, big, pc, st.bmat > 3.5 ? 1 : 0, st.bmat); if (!tower) { put(D.big, e, u, 0.3, big / 2 + 0.03, ph * 1.55 + 0.1, 0.6, big, st.base.map((v) => v * 0.7), 0, 2); put(D.small, e, u, gf - 0.5, big / 2 + 0.03, ph * 1.55 + 0.12, 0.22, big, st.trim, 0, 2); }
+      for (let k = 0; k <= cnt; k++) { const u = Math.max(ph * 0.5, Math.min(e.W - ph * 0.5, k * uw)), big = tower ? 0.44 : 0.36; put(D.big, e, u, (gf - 0.3) / 2, big / 2, ph * 1.55, gf - 0.3, big, pc, st.bmat === 4 ? 1 : 0, st.bmat === 4 ? 0 : st.bmat); if (!tower) { put(D.big, e, u, 0.3, big / 2 + 0.03, ph * 1.55 + 0.1, 0.6, big, st.base.map((v) => v * 0.7), 0, st.bmat === 4 ? 6 : st.bmat); put(D.small, e, u, gf - 0.5, big / 2 + 0.03, ph * 1.55 + 0.12, 0.22, big, st.trim, 0, st.trimMat); }
         if (sco) { put(D.small, e, u, 3.2, big + 0.07, 0.1, 0.3, 0.1, [1, 0.74, 0.44], 5, 0, 2.5); glowQ(e, u, 2.2, big + 0.012, ph * 1.5, 2.8, [1, 0.72, 0.42], 0.5, 1); } }
       obox(e, -0.42 * e.c0, e.W + 0.42 * e.c1, gf - 0.3, gf + 0.12, -0.1, 0.42, trim); obox(e, -0.24 * e.c0, e.W + 0.24 * e.c1, gf + 0.12, gf + 0.26, -0.1, 0.24, trim);
     };
@@ -81,11 +81,11 @@ export function generate(chunkOf) {
     // ---- relief on the lower floors: sills, string courses, balconies, air conditioners, fire escapes, drain pipes
     const relief = (e, f0, f1, street) => {
       if (st.k === 0 || !e.cnt || e.W < 5) return; const L = D.big, sm = D.small, { m, bay, cnt } = e, dark = [0.025, 0.025, 0.028], w = bay - 2 * st.ox;
-      if (st.str) for (let fl = f0 + 1; fl < f1; fl += st.str) put(L, e, e.W / 2, V(fl), 0.06, e.W, 0.28, 0.24, st.trim, 0, 2);
-      if (st.k >= 2 && st.sp < 0.5) for (let fl = f0; fl < Math.min(f1, 5); fl++) for (let k = 0; k < cnt; k++) { const c = m + (k + 0.5) * bay; put(sm, e, c, V(fl) + st.y0 - 0.06, 0.05, w + 0.24, 0.13, 0.22, st.trim, 0, 2); if (st.lin) put(sm, e, c, V(fl) + st.y1 + 0.12, 0.02, w + 0.36, 0.26, 0.1, st.trim, 0, 2);
+      if (st.str) for (let fl = f0 + 1; fl < f1; fl += st.str) put(L, e, e.W / 2, V(fl), 0.06, e.W, 0.28, 0.24, st.trim, 0, st.trimMat);
+      if (st.k >= 2 && st.sp < 0.5) for (let fl = f0; fl < Math.min(f1, 5); fl++) for (let k = 0; k < cnt; k++) { const c = m + (k + 0.5) * bay; put(sm, e, c, V(fl) + st.y0 - 0.06, 0.05, w + 0.24, 0.13, 0.22, st.trim, 0, st.trimMat); if (st.lin) put(sm, e, c, V(fl) + st.y1 + 0.12, 0.02, w + 0.36, 0.26, 0.1, st.trim, 0, st.trimMat);
         if (st.ac && r() < st.ac) { put(sm, e, c - w * 0.12, V(fl) + st.y0 + 0.24, 0.02, 0.66, 0.44, 0.62, [0.42, 0.41, 0.38], 1, 1); } }
       if (st.k === 1 && st.fin) for (let k = 0; k <= cnt; k++) put(L, e, m + k * bay, (V(f0) + V(Math.min(f1, 14))) / 2, 0.14, 0.16, V(Math.min(f1, 14)) - V(f0), 0.3, st.col, 1);
-      if (st.bal) { const step = st.bal, ofs = Math.floor(r() * step); for (let k = ofs; k + 1 < cnt; k += step) for (let fl = f0; fl < f1; fl++) { const c = m + (k + 1) * bay, bw = bay * 1.86, v = V(fl); put(L, e, c, v - 0.02, 0.46, bw, 0.2, 0.98, st.trim, 0, 3); put(L, e, c, v + 0.62, 0.92, bw, 0.98, 0.05, st.balc, st.balm); for (const s of [-1, 1]) put(L, e, c + s * bw * 0.5, v + 0.62, 0.48, 0.05, 0.98, 0.9, st.balc, st.balm); put(sm, e, c, v + 1.14, 0.92, bw + 0.06, 0.05, 0.08, dark, 1); } }
+      if (st.bal) { const step = st.bal, ofs = Math.floor(r() * step); for (let k = ofs; k + 1 < cnt; k += step) for (let fl = f0; fl < f1; fl++) { const c = m + (k + 1) * bay, bw = bay * 1.86, v = V(fl); put(L, e, c, v - 0.02, 0.46, bw, 0.2, 0.98, st.trim, 0, st.trimMat); put(L, e, c, v + 0.62, 0.92, bw, 0.98, 0.05, st.balc, st.balm); for (const s of [-1, 1]) put(L, e, c + s * bw * 0.5, v + 0.62, 0.48, 0.05, 0.98, 0.9, st.balc, st.balm); put(sm, e, c, v + 1.14, 0.92, bw + 0.06, 0.05, 0.08, dark, 1); } }
       if (street && st.fe && cnt > 5 && r() < 0.8) { const k = 1 + Math.floor(r() * (cnt - 4)), c = m + (k + 1) * bay, bw = bay * 1.75, top = Math.min(f1, 8); for (let fl = 0; fl < top; fl++) { const v = V(fl) + 0.12; put(L, e, c, v, 0.5, bw, 0.07, 0.96, dark, 6); for (const h of [0.35, 0.65, 0.95]) { put(L, e, c, v + h, 0.96, bw, 0.035, 0.035, dark, 1); for (const s of [-1, 1]) put(sm, e, c + s * bw / 2, v + h, 0.5, 0.035, 0.035, 0.95, dark, 1); } for (let q = 0; q <= 4; q++) put(sm, e, c + (q / 4 - 0.5) * bw, v + 0.5, 0.96, 0.04, 1, 0.04, dark, 1);
         if (fl < top - 1) { const rise = fh, run = bw * 0.72, len = Math.hypot(rise, run), a = Math.atan2(rise, run) * (fl % 2 ? -1 : 1), ca = Math.cos(a), sa = Math.sin(a); for (const o of [0.36, 0.76]) { L.m.push(e.T[0] * ca * len, sa * len, e.T[1] * ca * len, 0, -e.T[0] * sa * 0.16, ca * 0.16, -e.T[1] * sa * 0.16, 0, e.N[0] * 0.05, 0, e.N[1] * 0.05, 0, e.p[0] + e.T[0] * c + e.N[0] * o, y0 + v + rise / 2, e.p[1] + e.T[1] * c + e.N[1] * o, 1); L.c.push(...dark); L.k.push(1, 0, 0, seed); L.n++; }
           for (let q = 1; q < 9; q++) put(sm, e, c + (q / 9 - 0.5) * run * Math.sign(a), v + (q / 9) * rise, 0.56, 0.24, 0.03, 0.4, dark, 1); } } }
@@ -95,10 +95,15 @@ export function generate(chunkOf) {
     // ---- rooftops
     const roofKit = (R, big) => {
       const w = R.x1 - R.x0, d = R.z1 - R.z0, v = R.v; if (w < 6 || d < 6) return; const ix = (f, s) => R.x0 + 1 + (w - 2 - s) * f, iz = (f, s) => R.z0 + 1 + (d - 2 - s) * f, lv = plain(vary(r, [0.2, 0.2, 0.2], 0.4), 0.6, 0.3, 1);
-      const pw = Math.min(w * 0.55, 6 + r() * 8), pd = Math.min(d * 0.5, 5 + r() * 6), ph = big ? 4.5 + r() * 3.5 : 2.8 + r() * 1.6, px = ix(0.2 + r() * 0.6, pw), pz = iz(0.2 + r() * 0.6, pd); box(px, px + pw, v, v + ph, pz, pz + pd, big || r() < 0.3 ? lv : plain(st.pcol, 0.88, 0, 5)); if (big && r() < 0.6) box(px + pw * 0.2, px + pw * 0.7, v + ph, v + ph + 2 + r() * 2, pz + pd * 0.2, pz + pd * 0.8, lv);
+      const pw = Math.min(w * 0.55, 6 + r() * 8), pd = Math.min(d * 0.5, 5 + r() * 6), ph = big ? 4.5 + r() * 3.5 : 2.8 + r() * 1.6, px = ix(0.2 + r() * 0.6, pw), pz = iz(0.2 + r() * 0.6, pd); box(px, px + pw, v, v + ph, pz, pz + pd, big || r() < 0.3 ? lv : plain(st.pcol, 0.6, 0, seed % 5 < 3 ? 9 : 5)); if (big && r() < 0.6) box(px + pw * 0.2, px + pw * 0.7, v + ph, v + ph + 2 + r() * 2, pz + pd * 0.2, pz + pd * 0.8, lv);
       O = K;
       for (let k = 0, c = 2 + Math.floor(r() * (big ? 7 : 5)); k < c; k++) { const s = 1.2 + r() * 2.4, s2 = 1.1 + r() * 1.6, x = ix(r(), s), z = iz(r(), s2), h = 0.9 + r() * 1.3; box(x, x + s, v, v + h, z, z + s2, plain(vary(r, [0.36, 0.36, 0.35], 0.35), 0.5, 0.4, r() < 0.6 ? 1 : 0)); }
       for (let k = 0, c = Math.floor(r() * 5); k < c; k++) { const x = ix(r(), 1), z = iz(r(), 1); box(x, x + 0.3, v, v + 0.8 + r() * 1.4, z, z + 0.3, plain([0.25, 0.25, 0.25], 0.5, 0.5), true); };
+      if (b.h < 110 && w > 9 && d > 9) { // supply duct from the plant room, extract fan, skylight, pipe runs on sleepers
+        const t = rng((b.seed ^ 0x77aa1) >>> 0), zn = plain(vary(t, [0.4, 0.41, 0.41], 0.2), 0.42, 0.5), dl = Math.min(w - 4, 3 + t() * 6), dx = R.x0 + 1.5 + (w - 3 - dl) * t(), dz = R.z0 + 1.5 + (d - 4) * t(), cx = R.x0 + 2 + (w - 4) * t(), cz = R.z0 + 2 + (d - 4) * t();
+        box(dx, dx + dl, v + 0.35, v + 0.95, dz, dz + 0.7, zn); box(dx + dl - 0.7, dx + dl, v, v + 1.5, dz + 0.7, dz + 1.4, zn); cyl(cx, cz, v, v + 0.9, 0.55, 0.62, zn, 6);
+        const kx = R.x0 + 1.5 + (w - 5) * t(), kz = R.z0 + 1.5 + (d - 5) * t(); box(kx, kx + 2.4, v, v + 0.55, kz, kz + 1.5, plain([0.1, 0.12, 0.13], 0.12, 0.9)); box(R.x0 + 0.6, R.x1 - 0.6, v + 0.16, v + 0.28, cz + 1, cz + 1.12, plain([0.22, 0.21, 0.19], 0.6, 0.3), false);
+      }
       if (!big && st.k >= 2 && b.h > 22 && b.h < 95 && r() < 0.42) { const tr = 1.5 + r() * 0.7, tx = ix(r(), tr * 2) + tr, tz = iz(r(), tr * 2) + tr, lg = 2.5 + r() * 3.5, th = 3 + r() * 1.4, wd = plain(vary(r, [0.13, 0.09, 0.06], 0.3), 0.9, 0, 5), sd = plain([0.05, 0.05, 0.05], 0.7, 0.4); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(tx + a * tr * 0.65 - 0.09, tx + a * tr * 0.65 + 0.09, v, v + lg, tz + c * tr * 0.65 - 0.09, tz + c * tr * 0.65 + 0.09, sd); box(tx - tr * 0.85, tx + tr * 0.85, v + lg - 0.2, v + lg, tz - tr * 0.85, tz + tr * 0.85, sd); cyl(tx, tz, v + lg, v + lg + th, tr, tr * 0.96, wd, 14); cyl(tx, tz, v + lg + th, v + lg + th + 1.1, tr * 1.08, 0.05, sd, 14); } O = S;
     };
     const mast = (x, z, v, h) => { const at = plain([0.3, 0.3, 0.31], 0.5, 0.5); cyl(x, z, v, v + h * 0.45, 0.55, 0.4, at, 6); cyl(x, z, v + h * 0.45, v + h * 0.8, 0.32, 0.2, at, 6); cyl(x, z, v + h * 0.8, v + h, 0.12, 0.06, at, 5); red(x, z, v + h); red(x, z, v + h * 0.45); };
@@ -132,6 +137,23 @@ export function generate(chunkOf) {
     }
   }
   return { shells, clutter, near, glow, rects };
+}
+
+// Every block has a character of its own (never the one next door): its stone, brick or paint, the colour of its trims, frames and bases, and how its windows are spaced.
+// It draws from its own random stream, so shapes, shops and signs stay what style() made them. Wall sets: see wallset.js.
+const GR = [[0.115, 0.1, 0.092], [0.2, 0.19, 0.185], [0.15, 0.095, 0.08], [0.06, 0.06, 0.065], [0.27, 0.25, 0.235]], PA = [[0.5, 0.45, 0.36], [0.36, 0.4, 0.39], [0.52, 0.5, 0.46], [0.42, 0.28, 0.2], [0.27, 0.33, 0.36], [0.5, 0.4, 0.24], [0.34, 0.16, 0.12]], LI = [[0.47, 0.42, 0.34], [0.42, 0.39, 0.34], [0.52, 0.49, 0.43], [0.4, 0.34, 0.26]];
+const CHAR = [
+  { mats: [2, 2, 0], cols: [LI, LI, BR], trim: LI, base: 6, frame: [0.035, 0.028, 0.02], tone: [0.36, 0.64], ox: 1.12 }, // limestone and bronze
+  { mats: [0, 1, 0], cols: [BR, BR, BR], trim: [[0.2, 0.12, 0.085], [0.36, 0.31, 0.24]], base: 2, frame: [0.02, 0.02, 0.022], tone: [0, 0.3], ox: 1 }, // brick and brownstone
+  { mats: [3, 5, 3], cols: [CO, PA, CO], trim: CO, base: 3, frame: [0.3, 0.29, 0.27], tone: [0.66, 0.84], ox: 0.85 }, // concrete and white frames
+  { mats: [6, 1, 6], cols: [GR, [BR[1], BR[4]], GR], trim: GR, base: 6, frame: [0.02, 0.02, 0.022], tone: [0, 0.3], ox: 0.94 }, // granite and black metal
+  { mats: [5, 1, 5], cols: [PA, [BR[5], BR[3]], PA], trim: [[0.5, 0.48, 0.43], [0.4, 0.36, 0.3]], base: 5, frame: [0.03, 0.05, 0.045], tone: [0.86, 1], ox: 1.06 }, // paint and pale brick
+];
+function character(s, b, bk) {
+  const r = rng((b.seed ^ 0x2c1b3c6d) >>> 0), c = CHAR[(((bk.i * 2 + bk.j * 3 + (bk.grid === 'downtown' ? 0 : 1)) % 5) + 5) % 5], k = s.k, own = r() < (k === 0 ? 0.6 : 0.68), v = Math.floor(r() * 3); s.frame = vary(r, r() < 0.75 ? c.frame : s.frame, 0.2); if (r() < 0.75) s.tone = c.tone[0] + r() * (c.tone[1] - c.tone[0]);
+  if (own && k) { const old = s.col; s.mat = k === 1 && s.fin && r() < 0.5 ? 4 : c.mats[v]; if (s.mat !== 4) s.col = vary(r, pick(r, c.cols[v]), 0.14); s.trim = r() < 0.7 ? vary(r, pick(r, c.trim), 0.12) : s.col.map((x) => x * 0.86); s.pcap = s.trim.map((x) => x * 0.9); if (s.sp < 0.5) s.ox = Math.min(s.ox * c.ox, s.bay * 0.32); if (s.base === old) { s.base = s.col; s.bmat = s.mat === 4 ? 6 : s.mat; } }
+  if (r() < (k <= 1 ? 0.7 : 0.5)) { s.bmat = c.base; s.base = vary(r, pick(r, c.base === 6 ? GR : c.base === 2 ? LI : c.base === 3 ? CO : PA), 0.12); if (k > 1 && c.base === 6) s.base = s.base.map((x) => x * 1.15); }
+  s.trimMat = s.mat === 6 ? 6 : s.mat === 3 || s.mat === 5 ? 5 : 2; return s;
 }
 
 function style(b, r) {

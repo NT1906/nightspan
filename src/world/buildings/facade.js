@@ -1,12 +1,12 @@
 // The one material for every wall, roof and shopfront. Analytic parallax for window reveals, interior-mapped rooms, exact box-filtered patterns
 // (they converge to their average instead of aliasing), tenant-clustered night lighting and glass that reflects the surrounding city.
-import * as THREE from 'three'; import { patch, tex } from '../../render/materials.js'; import { CITY_GLSL } from './citymap.js'; import { G } from '../../render/globals.js';
+import * as THREE from 'three'; import { patch } from '../../render/materials.js'; import { CITY_GLSL } from './citymap.js'; import { G } from '../../render/globals.js'; import { WALL_GLSL, wallSet, grimeTex } from './wallset.js';
 // Quad attributes. walls: A=(W,v0,v1,floorH) B=(bay,margin,seed,kind) C=colour D=(jamb,sill,head,reveal) E=(wallMat,occupancy,spandrel,tone) F=(-,residential,glow,groundH)
 // street units (kind 6 shop, 7 lobby, 8 service): A=(W,0,H,shutter) B=(doorX,doorW,seed,kind) C=(accent,lit) D=(riser,glassTop,pierHalf,recess) E=(wallMat,style,warmth,tone) F=(wall rgb,H)
 // kind 9 blank wall, 10 plain (D=(rough,metal,pattern,emissive)), 11 roof
 const PARS = /* glsl */ `
 flat varying vec4 vA, vB, vC, vD, vE, vF; flat varying vec3 vNw; varying vec2 vU;
-uniform sampler2D tBrA, tBrAN, tBrB, tBrBN, tCon;
+uniform sampler2D tCon; ${WALL_GLSL}
 vec3 gN, gEm, gBehind; float gRo, gMe, gSun, gSunC, gAO, gGlass;
 vec3 gAlb;
 ${CITY_GLSL}
@@ -18,20 +18,21 @@ float train(float x, float P, float a, float b, float w){ w = max(w, 1e-3); retu
 float bAA(float d, float w){ return clamp(d / max(w, 1e-3) + 0.5, 0.0, 1.0); }
 vec3 warm(float k){ return k < 0.6 ? mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.72, 0.42), k / 0.6) : mix(vec3(1.0, 0.8, 0.56), vec3(0.8, 0.93, 1.0), (k - 0.6) / 0.4); }
 
-// Wall surface: m 0 old brick, 1 smooth brick, 2 ashlar/precast, 3 cast concrete, 4 metal panel, 5 painted render
+// Wall surface from the photographed sets (wallset.js): m 0 old brick, 1 smooth brick, 2 limestone blocks, 3 cast concrete, 4 painted metal, 5 render, 6 granite slabs, 7 ribbed sheet.
+// Three reads: the set itself and two of the grime picture, for patches (mac) and for run-off (str).
 void wallMat(float m, vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 col, float sd, inout vec3 alb, inout vec3 N, inout float ro, inout float me){
   if (uBRef < 0.5) { alb = col * (1.0 - 0.5 * smoothstep(2.2, 0.0, p.y + 0.8)); ro = 0.8; me = 0.0; return; }
-  float mac = textureGrad(tCon, p * 0.047 + sd * 0.37, gx * 0.047, gy * 0.047).g / 0.125, fine = max(fw.x, fw.y) > 0.25 ? 1.0 : textureGrad(tCon, p * 0.41 + sd, gx * 0.41, gy * 0.41).g / 0.125, str = textureGrad(tCon, vec2(p.x * 0.33 + sd, p.y * 0.019), gx * vec2(0.33, 0.019), gy * vec2(0.33, 0.019)).g / 0.125;
-  vec2 b = vec2(0.0); alb = col; ro = 0.86; me = 0.0; float nf = 1.0 - smoothstep(0.02, 0.07, max(fw.x, fw.y));
-  if (m < 0.5) { vec2 s = p / 2.85, a = gx / 2.85, c = gy / 2.85; vec3 t = textureGrad(tBrA, s, a, c).rgb / vec3(0.41, 0.17, 0.087); alb *= mix(vec3(1.0), mix(vec3(dot(t, vec3(0.34))), t, 0.6), 0.9); if (nf > 0.0) b = (textureGrad(tBrAN, s, a, c).xy * 2.0 - 1.0) * nf; }
-  else if (m < 1.5) { vec2 s = p / 1.65, a = gx / 1.65, c = gy / 1.65; vec3 t = textureGrad(tBrB, s, a, c).rgb / vec3(0.062, 0.037, 0.03); alb *= mix(vec3(1.0), vec3(dot(t, vec3(0.34))), 0.6); if (nf > 0.0) b = (textureGrad(tBrBN, s, a, c).xy * 2.0 - 1.0) * nf; ro = 0.7; }
-  else if (m < 2.5) { float bh = 0.72, bw = 1.44, rw = floor(p.y / bh), ox = mod(rw, 2.0) * 0.72; float j = 1.0 - (1.0 - train(p.y, bh, 0.0, 0.014, fw.y)) * (1.0 - train(p.x + ox, bw, 0.0, 0.014, fw.x)); alb *= mix(1.0, 0.86 + 0.28 * bH3(vec3(floor((p.x + ox) / bw), rw, sd)), 1.0 - smoothstep(0.3, 1.0, fw.x / bw)); alb *= (1.0 - 0.6 * j) * mix(0.88, 1.03, smoothstep(0.4, 1.5, fine)); ro = 0.78; }
-  else if (m < 3.5) { float j = 1.0 - (1.0 - train(p.y, 1.22, 0.0, 0.02, fw.y)) * (1.0 - train(p.x, 2.44, 0.0, 0.02, fw.x)); alb *= (1.0 - 0.35 * j) * mix(0.7, 1.05, smoothstep(0.3, 1.6, fine)); }
-  else if (m < 4.5) { float j = train(p.x, vB.x, -0.01, 0.01, fw.x); alb *= 1.0 - 0.6 * j; ro = 0.38 + 0.12 * fine; me = 0.65; alb *= 1.15; mac = mix(1.0, mac, 0.3); str = mix(1.0, str, 0.3); }
-  else { alb *= mix(0.85, 1.06, smoothstep(0.4, 1.5, fine)); ro = 0.92; }
-  alb *= mix(0.78, 1.08, smoothstep(0.55, 1.4, mac)) * mix(0.8, 1.05, smoothstep(0.5, 1.35, str));
-  float gr = smoothstep(2.2, 0.0, p.y + 0.8 * mac); alb *= 1.0 - 0.6 * gr; ro = mix(ro, 0.55, uWet * (0.25 + 0.4 * smoothstep(1.1, 0.7, str))); alb *= 1.0 - 0.22 * uWet;
-  N = normalize(N + (T * b.x + vec3(0.0, b.y, 0.0)) * 0.75);
+  float mac = textureGrad(tCon, p * 0.047 + sd * 0.37, gx * 0.047, gy * 0.047).g / 0.125, str = textureGrad(tCon, vec2(p.x * 0.33 + sd, p.y * 0.019), gx * vec2(0.33, 0.019), gy * vec2(0.33, 0.019)).g / 0.125; vec4 D = wallTex(m, p, gx, gy, sd);
+  bool brick = m < 1.5, metal = m > 3.5 && m < 4.5; me = 0.0; float hu = m < 0.5 ? 1.0 : brick ? 0.45 : m > 6.5 ? 0.3 : 1.5, k = m < 0.5 ? 0.85 : m < 1.5 ? 0.65 : m < 2.5 ? 1.5 : m < 4.5 ? 1.35 : m < 5.5 ? 1.5 : 1.0;
+  alb = col * max(1.0 + (D.x - 1.0) * k, 0.05) * mix(vec3(1.0), wallHue(D.w), hu); ro = clamp((m < 0.5 ? 0.88 : m < 1.5 ? 0.74 : m < 2.5 ? 0.78 : m < 3.5 ? 0.84 : m < 4.5 ? 0.4 : m < 5.5 ? 0.92 : m < 6.5 ? 0.3 : 0.5) + (1.0 - D.x) * 0.22, 0.12, 1.0);
+  if (metal) { alb *= (1.0 - 0.6 * train(p.x, vB.x, -0.01, 0.01, fw.x)) * 1.15; me = 0.55; mac = mix(1.0, mac, 0.35); str = mix(1.0, str, 0.4); } else if (m > 6.5) me = 0.3;
+  if (brick) { float rp = bH3(vec3(floor(p / vec2(3.4, 1.9) + sd), sd)); alb *= mix(1.0, mix(0.8, 1.22, rp), 0.55 * smoothstep(0.75, 1.25, mac)); alb = mix(alb, vec3(dot(alb, vec3(0.34))) * 1.7 + 0.02, 0.2 * smoothstep(1.15, 1.6, str)); } // old repairs and salts
+  alb *= mix(vec3(1.05, 1.0, 0.92), vec3(0.95, 1.0, 1.05), smoothstep(0.6, 1.4, mac)); alb *= mix(0.78, 1.1, smoothstep(0.55, 1.4, mac)) * mix(0.82, 1.05, smoothstep(0.5, 1.35, str));
+  // soot and drips hang from the ledge that ends this wall; splashed dirt and damp climb from its foot
+  float dl = vA.z - p.y, run = smoothstep(1.15, 0.6, str); alb *= 1.0 - (metal ? 0.18 : 0.36) * smoothstep(5.5, 0.0, dl) * (0.2 + 0.8 * run) - 0.22 * smoothstep(0.45, 0.0, dl);
+  float gr = smoothstep(2.0, 0.0, p.y + 0.8 * mac + 0.7 * (str - 1.0)); alb = mix(alb, alb * vec3(0.46, 0.44, 0.4), gr); if (m > 5.5) ro += 0.2 * gr;
+  ro = mix(ro, min(ro, 0.55), uWet * (0.25 + 0.4 * run)); alb *= 1.0 - 0.22 * uWet;
+  N = normalize(N + (T * D.y + vec3(0.0, D.z, 0.0)) * (brick || m > 6.5 ? 0.8 : 1.1));
 }
 // Interior mapping. o: entry point on the glass (x along the wall, y up from the floor, z into the room), d: ray. type 0 office 1 home 2 shop 3 lobby. Unit light; tint applied by the caller.
 vec3 room(vec3 o, vec3 d, vec3 sz, float sd, float type, float lod){
@@ -55,6 +56,8 @@ vec3 room(vec3 o, vec3 d, vec3 sz, float sd, float type, float lod){
   if (dine || type == 1.0) { float tf = 2.2 * iv.z; vec3 q = o + d * tf; vec2 u = vec2((fract(q.x / 1.5 + bH1(sd)) - 0.5) * 1.5, q.y - 2.15); if (dine && tf < tx && tf < ty) c += vec3(5.0, 4.0, 2.8) * smoothstep(0.15, 0.11, length(u)) * fl + vec3(0.5, 0.36, 0.2) * exp(-dot(u, u) * 5.0); }
   return c * (0.45 + 0.55 / (1.0 + 0.05 * h.z * h.z));
 }
+// By day a room is seen against the bright street: only what is near the glass or lit from its own ceiling stands out.
+vec3 dayRoom(vec3 c){ c = min(c, vec3(1.0)); return c * (0.05 + 0.95 * smoothstep(0.1, 0.55, dot(c, vec3(0.3, 0.6, 0.1)))); }
 // Ray through an opening of depth rv: returns glass-plane point; gl = 1 on the glass, 0 on the reveal; sets reveal normal and sun visibility
 vec2 reveal(vec2 l, vec4 r, float rv, vec3 rd, vec3 sT, vec3 T, float px, out float gl, out vec3 rN, out float sun){
   vec2 q = l + rd.xy * (rv / -rd.z); vec2 e = vec2(min(q.x - r.x, r.z - q.x), min(q.y - r.y, r.w - q.y)); gl = bAA(min(e.x, e.y), px); float k = 1.0;
@@ -70,7 +73,7 @@ void upper(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float di
   float nr = 1.0 - smoothstep(0.25, 0.6, max(fw.x / ow, fw.y / (y1 - y0)));
   vec3 wa = vC.rgb, wN = vNw; float wr = 0.8, wm = 0.0; if (op < 0.99) wallMat(vE.x, p, gx, gy, fw, T, vC.rgb, sd, wa, wN, wr, wm);
   if (op < 0.004) { gAlb = wa; gN = wN; gRo = wr; gMe = wm; return; }
-  if (sp < 0.5 && kind > 1.5 && nr > 0.0) { float in2 = step(ox - 0.12, l.x) * step(l.x, bay - ox + 0.12); float u = (y0 - l.y); wa *= 1.0 - nr * in2 * (0.45 * smoothstep(0.75, 0.0, u - 0.1) * step(0.1, u) * (0.35 + 0.65 * bH2(id + sd))); } // rain streaks below sills
+  if (sp < 0.5 && kind > 0.5 && nr > 0.0) { float in2 = step(ox - 0.12, l.x) * step(l.x, bay - ox + 0.12); float u = (y0 - l.y); wa *= 1.0 - nr * in2 * (0.45 * smoothstep(0.75, 0.0, u - 0.1) * step(0.1, u) * (0.35 + 0.65 * bH2(id + sd))); } // rain streaks below sills
   // mechanical floors
   float mech = kind < 1.5 && vA.z > 70.0 ? step(mod(id.y + floor(sd * 0.13), 21.0), 0.5) * step(5.0, id.y) : 0.0;
   if (mech > 0.5) { float lv = train(p.y, 0.24, 0.0, 0.1, fw.y); gAlb = mix(vec3(0.05), vec3(0.16), lv); gRo = 0.5; gMe = 0.3; gN = normalize(vNw + vec3(0.0, 0.5 * (1.0 - smoothstep(0.05, 0.12, fw.y)), 0.0)); return; }
@@ -83,6 +86,7 @@ void upper(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float di
   vec3 frc = vE.w < 0.35 ? vec3(0.03) : vE.w < 0.65 ? vec3(0.055, 0.045, 0.04) : vE.w < 0.85 ? vec3(0.36, 0.35, 0.33) : vec3(0.12, 0.13, 0.13);
   // who is in: whole floors, tenant runs, single rooms; faded to the average of whatever no longer resolves
   float res = vF.y > 0.99 ? 1.0 : vF.y > 0.01 ? step(bH1(sd * 1.7), vF.y) : 0.0, occ = vE.y, run = res > 0.5 ? 2.0 : 4.0 + floor(bH2(vec2(id.y, sd)) * 7.0), ten = floor((id.x + floor(bH2(vec2(id.y, sd + 1.0)) * 9.0)) / run), fr1 = bH2(vec2(id.y, sd + 2.0)), pT = res > 0.5 ? occ * (0.6 + 0.8 * fr1) : fr1 < occ * 0.35 ? 0.96 : fr1 < 0.52 ? 0.03 : occ * 1.25;
+  pT = clamp(pT + (gMood > 0.0 ? 0.55 * gMood : pT * 0.85 * gMood), 0.0, 1.0); occ = clamp(occ + (gMood > 0.0 ? 0.4 * gMood : occ * 0.8 * gMood), 0.0, 1.0);
   float tl = step(bH3(vec3(ten, id.y, sd + 3.0)), pT), wl = tl * step(bH3(vec3(id, sd + 4.0)), 0.86), f1_ = smoothstep(0.3, 0.8, fw.x / bay), f2_ = smoothstep(0.3, 0.9, fw.x / (bay * run)), f3_ = smoothstep(0.35, 0.9, fw.y / fh);
   float lit = mix(mix(mix(wl, tl * 0.86, f1_), pT * 0.86, f2_), occ * 0.75, f3_), tk = bH3(vec3(ten, id.y, sd + 5.0)), br = mix(0.35 + 1.1 * bH3(vec3(ten, id.y, sd + 6.0)) * bH3(vec3(ten, id.y, sd + 6.5)) + 0.25 * tk, 0.85, f3_);
   vec3 lc = warm(res > 0.5 ? tk * 0.62 : 0.3 + 0.5 * bH1(sd + 3.0) + 0.2 * tk); if (res > 0.5 && tk > 0.94) lc = vec3(0.35, 0.55, 1.0) * 0.6; lc = mix(lc, warm(res > 0.5 ? 0.35 : 0.36 + 0.5 * bH1(sd + 3.0)), f3_);
@@ -90,9 +94,9 @@ void upper(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float di
   vec3 rm = vec3(0.6); float nR = uBRef < 0.5 ? 0.0 : nr * (1.0 - smoothstep(0.05, 0.16, px)); if (nR > 0.0 && gl > 0.0 && vis > 0.0 && lit + 1.0 - uLamp > 0.05) { float rn = res > 0.5 ? 1.0 : 4.0, ri = floor(id.x / rn); rm = mix(rm, room(vec3(q.x + (id.x - ri * rn) * bay, q.y, 0.0), vec3(rd.xy, -rd.z), vec3(rn * bay, fh - 0.45, res > 0.5 ? 4.2 : 7.5), bH3(vec3(ri, id.y, sd)) * 311.0, res > 0.5 ? 1.0 : 0.0, px), nR); }
   float nv = clamp(-rd.z, 0.0, 1.0), F = 0.05 + 0.95 * pow(1.0 - nv, 5.0); vec3 tint = kind < 0.5 ? vC.rgb : kind < 1.5 ? mix(vec3(0.09, 0.105, 0.115), vec3(0.17, 0.2, 0.22), bH1(sd + 11.0)) : vec3(0.065, 0.075, 0.08); tint *= mix(1.0, 0.8 + 0.4 * bH3(vec3(id, sd + 9.0)), nr);
   float thr = (1.0 - F) * vis * gl * (1.0 - fr) * (kind < 0.5 ? 0.62 : 0.85);
-  vec3 seen = mix(rm, bc * 0.8, bd); vec3 lum = lc * br * (lit * mix(1.0, 0.6, bd));
-  glassPane(tint, T, id, fract(q0 / cell), kind < 0.5 ? 0.012 : 0.009, nr);
-  gEm = seen * lum * thr * (uLamp * 1.05 + 0.05); gBehind = (seen * 0.14 + bc * bd * 0.75) * thr;
+  rm = mix(dayRoom(rm), rm, max(uLamp, 1.0 - nR)); vec3 seen = mix(rm, bc * 0.8, bd); vec3 lum = lc * br * (lit * mix(1.0, 0.6, bd));
+  glassPane(tint, T, id, fract(q0 / cell), (kind < 0.5 ? 0.006 : 0.007) / (1.0 + dist * 0.012), nr); // reflections shift from pane to pane by less than a pane
+  gEm = seen * lum * thr * (uLamp * 1.05 + 0.05 + 0.2 * max(gMood, 0.0) * (1.0 - uLamp)) * (1.0 + (gMood > 0.0 ? 0.35 : 0.5) * gMood); gBehind = (seen * 0.14 + bc * bd * 0.75) * thr;
   // spandrels
   if (vis < 0.999) { if (sp < 1.5 && sp > 0.5) { gAlb = mix(tint * 0.75, gAlb, vis); gRo = mix(max(gRo, 0.09), gRo, vis); } else if (sp > 1.5) { vec3 pc = kind < 2.5 ? vC.rgb * 0.45 : mix(vec3(0.05, 0.055, 0.05), vec3(0.13, 0.1, 0.07), bH1(sd + 13.0)); float rel = nr * step(0.15, g.x) * step(g.x, 0.85); pc *= 0.85 + 0.3 * rel; gAlb = mix(pc, gAlb, vis); gMe = mix(0.35, gMe, vis); gRo = mix(0.5, gRo, vis); gGlass *= vis; gN = normalize(mix(vNw, gN, vis)); } }
   gAlb = mix(gAlb, frc, fr * max(vis, step(sp, 1.5) * step(0.5, sp))); gMe = mix(gMe, 0.3, fr); gRo = mix(gRo, 0.42, fr); gGlass *= 1.0 - fr; gN = normalize(mix(gN, vNw, fr));
@@ -100,9 +104,11 @@ void upper(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float di
   if (sp < 0.5 && nr > 0.0) gAO *= mix(1.0, 0.75, nr * op);
   gSun *= mix(1.0, sun, op); gAlb = mix(wa, gAlb, op); gN = normalize(mix(wN, gN, op)); gRo = mix(wr, gRo, op); gMe = mix(wm, gMe, op); gEm *= op; gBehind *= op; gGlass *= op;
 }
+// A glazing bar 7 cm proud of the glass: c where the ray meets the glass, s how far it slid on the way in. Returns the signed distance; its flank darkens.
+float bar(float c, float s, float w, inout float side){ float f = c - s, d = max(min(c, f), -max(c, f)) - w; if (d < 0.0) side = max(side, step(w, abs(f))); return d; }
 void street(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float dist){
-  float W = vA.x, H = vA.z, kind = vB.w, sd = vB.z, dx = vB.x, dw = vB.y, ri = vD.x, top = vD.y, ph = vD.z, rv = vD.w, lit = vC.a, sty = vE.y, px = max(fw.x, fw.y); vec3 wa, wN = vNw; float wr, wm; vec2 pw = p + vec2(sd, 0.0);
-  wallMat(vE.x, pw, gx, gy, fw, T, vF.rgb, sd, wa, wN, wr, wm); vec3 frc = vE.w < 0.5 ? vec3(0.025) : vE.w < 0.75 ? vec3(0.07, 0.05, 0.035) : vec3(0.2, 0.2, 0.2); vec3 lc = warm(0.25 + 0.75 * vE.z * vE.z);
+  float W = vA.x, H = vA.z, kind = vB.w, sd = vB.z, dx = vB.x, dw = vB.y, ri = vD.x, top = vD.y, ph = vD.z, rv = vD.w, lit = vC.a, sty = vE.y, px = max(fw.x, fw.y); vec3 wa = vF.rgb, wN = vNw; float wr = 0.8, wm = 0.0; vec2 pw = p + vec2(sd, 0.0);
+  if (kind > 7.5) wallMat(vE.x, pw, gx, gy, fw, T, vF.rgb, sd, wa, wN, wr, wm); vec3 frc = vE.w < 0.5 ? vec3(0.025) : vE.w < 0.75 ? vec3(0.07, 0.05, 0.035) : vec3(0.2, 0.2, 0.2); vec3 lc = warm(0.25 + 0.75 * vE.z * vE.z);
   if (kind > 7.5) { // service bay: entrance door, garage shutter, vents, high windows
     vec4 r = sty < 0.5 ? vec4(dx, 0.0, dx + dw, 2.5) : sty < 1.5 ? vec4(ph + 0.3, 0.0, W - ph - 0.3, 3.4) : sty < 2.5 ? vec4(W * 0.5 - 0.9, 1.5, W * 0.5 + 0.9, 2.9) : vec4(dx, 0.0, dx + dw, 2.25); float op = bAA(min(min(p.x - r.x, r.z - p.x), min(p.y - r.y, r.w - p.y)), px), gl = 1.0, sun = 1.0; vec3 rN = vNw; gAlb = wa; gN = wN; gRo = wr; gMe = wm; if (op <= 0.0) return;
     vec2 q = reveal(p, r, rv, rd, sT, T, px, gl, rN, sun), f = (q - r.xy) / (r.zw - r.xy); vec3 a = vC.rgb * 1.6 + 0.02; float ro = 0.5, me = 0.0, em = 0.0; vec3 n = vNw;
@@ -111,29 +117,33 @@ void street(vec2 p, vec2 gx, vec2 gy, vec2 fw, vec3 T, vec3 rd, vec3 sT, float d
     else { float pan = step(abs(f.x - 0.5), 0.34) * (step(abs(f.y - 0.27), 0.17) + step(abs(f.y - 0.72), 0.2)); if (sty < 0.5 && f.y > 0.5 && pan > 0.5) { a = vec3(0.06); me = 1.0; ro = 0.07; em = 0.8 * lit; gGlass = 1.0; } else a *= 1.0 - 0.25 * pan; }
     gAlb = mix(wa, mix(wa * 0.6, a, gl), op); gN = normalize(mix(wN, mix(rN, n, gl), op)); gRo = mix(wr, ro, op * gl); gMe = mix(wm, me, op * gl); gEm = lc * em * op * gl * uLamp; gSun *= mix(1.0, sun, op); gGlass *= op * gl; gAO *= mix(1.0, 0.7, op); return; }
   float shop = step(kind, 6.5), shut = step(0.5, vA.w); vec4 r = vec4(ph, 0.0, W - ph, top); float op = bAA(min(min(p.x - r.x, r.z - p.x), r.w - p.y), px), gl = 1.0, sun = 1.0; vec3 rN = vNw; vec2 q = p; float nr = 1.0 - smoothstep(0.12, 0.4, px);
+  if (nr > 0.0 && op > 0.0) { q = reveal(p, r, rv, rd, sT, T, px, gl, rN, sun); gl = mix(1.0, gl, nr); }
+  if (op < 0.999 || gl < 0.999) wallMat(vE.x, pw, gx, gy, fw, T, vF.rgb, sd, wa, wN, wr, wm); // not behind plain glass
   gAlb = wa; gN = wN; gRo = wr; gMe = wm; if (op <= 0.0) return;
-  if (nr > 0.0) { q = reveal(p, r, rv, rd, sT, T, px, gl, rN, sun); gl = mix(1.0, gl, nr); }
   if (shut > 0.5) { float s = sin(q.y * 70.0) * (1.0 - smoothstep(0.02, 0.05, px)); vec3 a = mix(vec3(0.3, 0.3, 0.29), vC.rgb * 2.0, 0.35) * (0.7 + 0.3 * textureGrad(tCon, pw * 0.27, gx * 0.27, gy * 0.27).g / 0.125); a *= 1.0 - 0.5 * smoothstep(0.7, 0.0, q.y); gAlb = mix(wa, mix(wa * 0.6, a, gl), op); gN = normalize(mix(wN, mix(rN, normalize(vNw + vec3(0.0, s * 0.5, 0.0)), gl), op)); gRo = mix(wr, 0.5, op); gMe = 0.3 * op; gSun *= mix(1.0, sun, op); gAO *= 0.75; return; }
   float door = shop > 0.5 ? step(dx, q.x) * step(q.x, dx + dw) * step(q.y, 2.45) : 0.0, base = mix(ri, 0.09, max(door, 1.0 - shop)); float mw = shop > 0.5 ? (r.z - r.x) / max(1.0, floor((r.z - r.x) / 1.9 + 0.5)) : (r.z - r.x) / max(1.0, floor((r.z - r.x) / 1.5 + 0.5));
-  float mu = abs(fract((q.x - r.x) / mw + 0.5) - 0.5) * mw - 0.035; if (door > 0.5) mu = min(min(q.x - dx, dx + dw - q.x), dw > 1.5 ? abs(q.x - dx - dw * 0.5) : 9.0) - 0.05; else if (shop > 0.5 && q.y < 2.5) mu = min(mu, min(abs(q.x - dx), abs(q.x - dx - dw)) - 0.05);
-  float tr = shop > 0.5 ? abs(q.y - 2.5) - 0.045 : abs(q.y - 2.8) - 0.04, fr = 1.0 - bAA(min(min(mu, tr), min(q.y - base, top - q.y - 0.07)), px); fr = mix(0.22, fr, nr); float risr = (1.0 - bAA(q.y - base, px)) * nr;
+  vec2 sl = clamp(rd.xy / -rd.z, -4.0, 4.0) * 0.07 * gl; float side = 0.0, mu; if (door > 0.5) { mu = min(q.x - dx, dx + dw - q.x) - 0.05; if (dw > 1.5) mu = min(mu, bar(q.x - dx - dw * 0.5, sl.x, 0.05, side)); } else { mu = bar((fract((q.x - r.x) / mw + 0.5) - 0.5) * mw, sl.x, 0.032, side); if (shop > 0.5 && q.y < 2.5) mu = min(mu, min(bar(q.x - dx, sl.x, 0.05, side), bar(q.x - dx - dw, sl.x, 0.05, side))); }
+  float tr = shop > 0.5 ? bar(q.y - 2.5, sl.y, 0.045, side) : bar(q.y - 2.8, sl.y, 0.04, side), fr = 1.0 - bAA(min(min(mu, tr), min(q.y - base, top - q.y - 0.07)), px); frc *= 1.0 - 0.5 * side * nr;
+  float pull = 0.0, tag = 0.0; if (door > 0.5 && nr > 0.0) { float hx = dw > 1.5 ? abs(q.x - dx - dw * 0.5) - 0.13 : q.x - dx - dw + 0.14; pull = bAA(min(0.016 - abs(hx), 0.34 - abs(q.y - 1.12)), px) * nr; vec2 tq = vec2(q.x - dx - (dw > 1.5 ? dw * 0.25 : dw * 0.4), q.y - 1.5); tag = bAA(min(0.085 - abs(tq.x), 0.12 - abs(tq.y)), px) * nr * step(0.4, bH1(sd + 61.0)) * (0.75 + 0.25 * step(0.5, fract(tq.y * 42.0))); } // pull bar and the card with the opening hours
+  fr = mix(0.22, fr, nr); float risr = (1.0 - bAA(q.y - base, px)) * nr;
   vec3 rm = vec3(0.3, 0.28, 0.25); float nR = uBRef < 0.5 ? 0.0 : nr * (1.0 - smoothstep(0.06, 0.2, px)); if (nR > 0.0) rm = mix(rm, room(vec3(q.x + (shop > 0.5 ? 0.0 : sty), q.y, 0.0), vec3(rd.xy, -rd.z), vec3(shop > 0.5 ? W : ri, shop > 0.5 ? top + 0.35 : H - 0.4, shop > 0.5 ? 5.0 + 4.0 * bH1(sd + 47.0) : 7.0 + 9.0 * bH1(sd + 47.0)), sd, shop > 0.5 ? 2.0 : 3.0, px), nR);
   float nv = clamp(-rd.z, 0.0, 1.0), F = 0.06 + 0.94 * pow(1.0 - nv, 5.0), thr = (1.0 - F) * (1.0 - fr) * (1.0 - risr) * gl * 0.92;
   float post = 0.0; vec3 pc = vec3(0.0); if (shop > 0.5 && nR > 0.0) { vec2 c = vec2((q.x - r.x) / mw, (q.y - 1.15) / 0.7); float pi = floor(c.x), k = bH2(vec2(pi, sd + 21.0)); vec2 u = vec2((fract(c.x) - 0.5) * mw / 0.5, c.y - 0.5); post = step(k, 0.22) * step(abs(u.x), 0.5) * step(abs(u.y), 0.5) * nR * (1.0 - door); pc = mix(vec3(0.6, 0.58, 0.5), vec3(bH1(sd + pi), bH1(sd + pi + 2.0), bH1(sd + pi + 4.0)) * 0.6, step(abs(u.y + 0.1), 0.28)); }
-  glassPane(mix(vec3(0.13, 0.145, 0.15), vec3(0.075, 0.085, 0.09), uLamp), T, vec2(floor((q.x - r.x) / mw), 0.0), vec2(0.5), 0.012, nr); float day = 0.045 * step(0.1, lit); rm = mix(min(rm, vec3(0.9)), rm, uLamp); lc = mix(vec3(1.0, 0.95, 0.88), lc, uLamp); // shops keep their lights on by day
-  gEm = rm * lc * lit * thr * (1.0 - post) * (uLamp * (shop > 0.5 ? 1.45 : 1.3) + day * (1.0 - uLamp)); gBehind = (rm * 0.12 * (1.0 - post) + pc * post * 0.7) * thr; gEm += pc * post * lc * lit * 0.22 * uLamp * thr;
+glassPane(mix(vec3(0.1, 0.112, 0.116), vec3(0.075, 0.085, 0.09), uLamp), T, vec2(floor((q.x - r.x) / mw), step(2.6, q.y)), vec2(fract((q.x - r.x) / mw), q.y / top), 0.014, nr); float day = 0.17 * step(0.1, lit); vec3 rmE = mix(min(rm, vec3(0.9)), rm, uLamp); rm = mix(dayRoom(rm), rm, uLamp); lc = mix(vec3(1.0, 0.95, 0.88), lc, uLamp); // shops keep their lights on by day
+  gEm = rmE * lc * lit * thr * (1.0 - post) * (uLamp * (shop > 0.5 ? 1.45 : 1.3) + day * (1.0 - uLamp)) * (1.0 + (gMood > 0.0 ? 0.4 : 0.7) * gMood); gBehind = (rm * mix(0.3, 0.12, uLamp) * (1.0 - post) + pc * post * 0.7) * thr; gEm += pc * post * lc * lit * 0.22 * uLamp * thr;
   gAlb = mix(gAlb, frc, fr); gMe = mix(gMe, 0.4, fr); gRo = mix(gRo, 0.4, fr); gN = normalize(mix(gN, vNw, fr)); gGlass *= 1.0 - fr;
+  if (tag > 0.0) { gAlb = mix(gAlb, vec3(0.55), tag); gMe *= 1.0 - tag; gRo = mix(gRo, 0.5, tag); gGlass *= 1.0 - tag; gEm *= 1.0 - tag; gBehind *= 1.0 - tag; } if (pull > 0.0) { gAlb = mix(gAlb, vec3(0.6, 0.59, 0.56), pull); gRo = mix(gRo, 0.25, pull); gMe = mix(gMe, 0.9, pull); gGlass *= 1.0 - pull; gEm *= 1.0 - pull; gBehind *= 1.0 - pull; }
   if (risr > 0.0) { vec3 rc = shop > 0.5 ? vC.rgb * 1.3 + 0.012 : frc; rc *= 1.0 - 0.5 * smoothstep(0.35, 0.0, q.y); gAlb = mix(gAlb, rc, risr); gMe = mix(gMe, 0.0, risr); gRo = mix(gRo, 0.45, risr); gGlass *= 1.0 - risr; }
   if (gl < 0.999) { gAlb = mix(wa * 0.7, gAlb, gl); gN = normalize(mix(rN, gN, gl)); gMe *= gl; gRo = mix(0.7, gRo, gl); gGlass *= gl; gEm += (1.0 - gl) * wa * lc * lit * uLamp * 0.7; }
   gSun *= mix(1.0, sun, op); gAlb = mix(wa, gAlb, op); gN = normalize(mix(wN, gN, op)); gRo = mix(wr, gRo, op); gMe = mix(wm, gMe, op); gEm *= op; gBehind *= op; gGlass *= op; gAO *= mix(1.0, 0.8, op);
 }
 void surface(vec3 N0){
   vec2 p = vU, gx = dFdx(p), gy = dFdy(p), fw = max(abs(gx), abs(gy)); vec3 V = normalize(vFrW - cameraPosition), T = vec3(vNw.z, 0.0, -vNw.x); float kind = vB.w, dist = distance(vFrW, cameraPosition); vec3 rd = vec3(dot(V, T), V.y, min(dot(V, vNw), -0.015)), sT = vec3(dot(uBSun, T), uBSun.y, dot(uBSun, vNw));
-  gN = N0; gEm = gBehind = vec3(0.0); gRo = 0.8; gMe = 0.0; gGlass = 0.0; gAlb = vC.rgb; gAO = abs(vNw.y) > 0.5 ? 0.9 : canyonAO(vFrW, vNw); gSun = 1.0; gSunC = uLamp > 0.6 ? 1.0 : citySun(vFrW, N0, uBSun); if (uBRef < -0.5) return;
+  gN = N0; gEm = gBehind = vec3(0.0); gRo = 0.8; gMe = 0.0; gGlass = 0.0; gAlb = vC.rgb; gAO = abs(vNw.y) > 0.5 ? 0.9 : canyonAO(vFrW, vNw); gSun = 1.0; gMood = uMood.w * smoothstep(uMood.z, uMood.z * 0.45, distance(vFrW.xz, uMood.xy)); gSunC = uLamp > 0.6 ? 1.0 : citySun(vFrW, N0, uBSun); if (uBRef < -0.5) return;
   if (kind < 5.5) upper(p, gx, gy, fw, T, rd, sT, dist);
   else if (kind < 8.5) street(p, gx, gy, fw, T, rd, sT, dist);
   else if (kind < 9.5) wallMat(vE.x, p, gx, gy, fw, T, vC.rgb, vB.z, gAlb, gN, gRo, gMe);
-  else if (kind < 10.5) { float pt = vD.z; gRo = vD.x; gMe = vD.y; vec2 w = abs(vNw.y) > 0.5 ? vFrW.xz : p; float c = texture2D(tCon, w * 0.23).g / 0.125; gAlb *= mix(0.6, 1.05, smoothstep(0.3, 1.5, c)); if (abs(vNw.y) < 0.5) { if (pt == 1.0) { float k = train(p.y, 0.2, 0.0, 0.09, fw.y); gAlb *= mix(0.3, 1.0, k); } else if (pt == 2.0) { gAlb *= mix(0.3, 1.0, train(p.x, 0.6, 0.0, 0.32, fw.x)); gEm = vec3(1.0, 0.8, 0.55) * vD.w * uLamp * (1.0 - train(p.x, 0.6, 0.0, 0.32, fw.x)); } else if (pt == 5.0) gAlb *= mix(0.72, 1.0, train(p.x, 0.17, 0.02, 0.17, fw.x)); }
+  else if (kind < 10.5) { float pt = vD.z; gRo = vD.x; gMe = vD.y; vec2 w = abs(vNw.y) > 0.5 ? vFrW.xz : p; float c = texture2D(tCon, w * 0.23).g / 0.125; gAlb *= mix(0.6, 1.05, smoothstep(0.3, 1.5, c)); if (abs(vNw.y) < 0.5) { if (pt == 1.0) { float k = train(p.y, 0.2, 0.0, 0.09, fw.y); gAlb *= mix(0.3, 1.0, k); } else if (pt == 2.0) { gAlb *= mix(0.3, 1.0, train(p.x, 0.6, 0.0, 0.32, fw.x)); gEm = vec3(1.0, 0.8, 0.55) * vD.w * uLamp * (1.0 - train(p.x, 0.6, 0.0, 0.32, fw.x)); } else if (pt == 5.0) gAlb *= mix(0.72, 1.0, train(p.x, 0.17, 0.02, 0.17, fw.x)); else if (pt == 8.0) gAlb *= mix(0.42, 1.0, train(p.x, 0.44, 0.0, 0.25, fw.x)); else if (pt == 9.0) { vec4 D = wallTex(7.0, p, gx, gy, floor(vB.z)); gAlb *= D.x; gN = normalize(gN + (T * D.y + vec3(0.0, D.z, 0.0)) * 0.8); } }
     if (pt == 4.0) gEm = vec3(1.0, 0.025, 0.01) * 9.0 * uLamp * (0.25 + 0.75 * smoothstep(-0.2, 0.5, sin(uTime * 2.2 + vB.z))); if (pt == 6.0) gEm = vC.rgb * 2.2 * uLamp; if (pt == 7.0) { gAlb *= 1.0 - 0.5 * train(p.x, 1.1, 0.0, 0.12, fw.x); gEm = gAlb * vec3(1.0, 0.72, 0.42) * vD.w * 1.5 * uLamp * exp(-(p.y - vA.y) / 2.2); } }
   else { vec2 w = vFrW.xz; float c = texture2D(tCon, w * 0.06 + vB.z).g / 0.125, d = texture2D(tCon, w * 0.5).g / 0.125; gAlb *= mix(0.45, 1.15, smoothstep(0.4, 1.5, c)) * mix(0.8, 1.1, d * 0.6); vec2 fs = fwidth(w); gAlb *= 1.0 - 0.25 * train(w.x, 4.0, 0.0, 0.06, fs.x); float pud = smoothstep(0.95, 0.7, c) * uWet; gRo = mix(0.92, 0.1, pud); gAlb *= 1.0 - 0.4 * uWet; }
   if (kind < 5.5 && vF.z != 0.0) { vec3 gc = mix(vec3(1.0, 0.68, 0.36), vec3(0.72, 0.86, 1.0), step(0.75, bH1(vB.z + 31.0))); float k = vF.z > 0.0 ? vF.z * 1.5 * exp(-(p.y - vA.y) / 5.5) : -vF.z * 0.8 * smoothstep(7.0, 0.0, vA.z - p.y) * (0.35 + 0.65 * train(p.x, 1.5, 0.0, 0.5, fw.x)); gEm += gc * k * uLamp * (vF.z > 0.0 ? gAlb * (1.0 - gGlass) * 1.6 : vec3(0.17)); }
@@ -148,10 +158,9 @@ export function wrapLighting(m, glassy) { // canyon occlusion, analytic window s
       reflectedLight.indirectDiffuse += gBehind * amb_ * gAO;` : ''} }`); sh.fragmentShader = s; };
   return m;
 }
-export const flatTex = () => { const t = new THREE.TextureLoader().load('/assets/tex/brushed_concrete_diff.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }; // grime masks: anisotropic filtering at street angles costs far more than it shows
-export function facadeMaterial(tCity, uFocus, uBRef) {
-  const u = { uBRef, tCity: { value: tCity }, uBFocus: uFocus, uBSun: G.uSunDir, uBSunC: G.uSunColor, tBrA: { value: tex('brick_wall_006_diff', true) }, tBrAN: { value: tex('brick_wall_006_nor') }, tBrB: { value: tex('brick_wall_10_diff', true) }, tBrBN: { value: tex('brick_wall_10_nor') }, tCon: { value: flatTex() } };
-  return wrapLighting(patch(new THREE.MeshStandardMaterial({ roughness: 1 }), { canyon: false, uniforms: u, defs: `uniform vec3 uBSun, uBSunC; uniform float uBRef;\n${PARS}`,
+export function facadeMaterial(renderer, tCity, uFocus, uBRef) {
+  const u = { uBRef, tCity: { value: tCity }, uBFocus: uFocus, uBSun: G.uSunDir, uBSunC: G.uSunColor, tW: { value: wallSet(renderer) }, tCon: { value: grimeTex() } };
+  return wrapLighting(patch(new THREE.MeshStandardMaterial({ roughness: 1 }), { canyon: false, uniforms: u, defs: `uniform vec3 uBSun, uBSunC; uniform float uBRef; uniform vec4 uMood; float gMood;\n${PARS}`,
     vertDefs: 'attribute vec4 aA, aB, aC, aD, aE, aF; attribute vec2 aU; flat varying vec4 vA, vB, vC, vD, vE, vF; flat varying vec3 vNw; varying vec2 vU;', vert: 'vA = aA; vB = aB; vC = aC; vD = aD; vE = aE; vF = aF; vU = aU; vNw = normalize(normal);',
     color: 'surface(normalize(inverseTransformDirection(vNormal, viewMatrix))); diffuseColor.rgb = gAlb;', rough: 'roughnessFactor = gRo; metalnessFactor = gMe;', normal: 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);', emissive: 'totalEmissiveRadiance += gEm;', key: 'facade' }), true);
 }

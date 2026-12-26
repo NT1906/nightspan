@@ -20,7 +20,7 @@ export function createBloom(draw) {
     void main(){ gl_FragColor = vec4((s(0., 0.) * 4.0 + (s(-1., 0.) + s(1., 0.) + s(0., 1.) + s(0., -1.)) * 2.0 + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) / 16.0, uW); }`,
   { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   return {
-    get texture() { return mips[0].texture; },
+    get texture() { return mips[0]?.texture; }, get small() { return mips.at(-1)?.texture; }, // small: the last step on the way down (the upsampling does not write it)
     resize(w, h, levels) { mips.forEach((m) => m.dispose()); mips = []; for (let i = 0; i < levels && Math.min(w, h) > 12; i++) { w = Math.ceil(w / 2); h = Math.ceil(h / 2); mips.push(target(w, h, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type })); } },
     render(src) {
       for (let i = 0; i < mips.length; i++) { const s = i ? mips[i - 1] : src; tS.value = s.texture; uPx.value.set(1 / s.width, 1 / s.height); draw(i ? next : first, mips[i]); }
